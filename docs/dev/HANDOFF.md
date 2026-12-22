@@ -1,3 +1,10 @@
+## Backend status audit — 2026-12-22 (`docs/p3-gamification-stale-status`)
+
+Swept every backend story/task against code + merge history. **Result: every scheduled backend story is built and merged** (P1–P10 + BL-01..05). The only backend stories not built are the two the lead **deliberately parked as BACKLOG**: **P3-13a** (behavioral profile depth: grit/time-of-day; still needs decomposition) and **P3-15** (AI Batch API + offline pre-generation; candidate tasks already listed). Neither is MVP-blocking, and neither gets built until the lead schedules it.
+- **Fixed in this PR:** the P4-06/07/09/10/11 task-file headers + `tasks/README.md` Phase-3 rows still said not-started/in-progress, but they shipped as PRs #78–#82. BE cells corrected; FE cells untouched (FE lead's lane; `tasks/PROGRESS.md` shows P4-06/07/08/11 FE ✅).
+- **Known gotcha:** per-row `| 🔲 |` markers inside task files were never flipped for most built stories (BL, P3, P9, P10, P4). **Trust the file header + `tasks/PROGRESS.md`, not the row markers.** One exception: the `P3-01-BE` rows BE-13/14/15 really are unbuilt (BE-13 → P3-15; BE-14/15 superseded by P10).
+- **Path to go-live is unchanged and not code:** EC-11 restore CI (GitHub Actions billing; user action), the AI + curriculum devops flips (runbooks in `docs/dev/`), and the business-gated live Paymob adapter (stub wired in #242).
+
 ## BL-03 knowledge graph — FINAL Curriculum-pipeline story — 2026-06-24 (`feat/BL-03-knowledge-graph`)
 
 **Status: COMPLETE — reviewer PASS, security PASS (0 Critical/High), api-tester 17/17 + Python 79/79 green.** 🎉 **This closes the Curriculum Intelligence pipeline: BL-04 ✅ → BL-01 ✅ → BL-02 ✅ → BL-05 ✅ → BL-03 ✅ (all merged except this PR).** Relational graph only (Neo4j deferred to Phase 3); reuses the P2-11 `KnowledgeNode`/`KnowledgeEdge` graph (no second graph).

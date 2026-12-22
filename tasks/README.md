@@ -106,7 +106,7 @@ tasks/
 
 ### Phase 3 — Gamification *(story IDs `P4-xx`)*
 
-The Gamification module (`gamification` schema) reacting to the P4-01 learning domain events. **Backend XP/streak/hearts/badges are merged to `main`; missions (P4-06) are in progress; the rest of BE and all gamification FE are not started.** FE lands in `apps/student-app` reusing the shared `packages/`; **P4-08** is the dedicated screens-&-motion epic that the per-story FE widgets feed into.
+The Gamification module (`gamification` schema) reacting to the P4-01 learning domain events. **Phase-3 Gamification backend is complete and merged (P4-01..07 and P4-09..12; P4-06..11 via PRs #78–#82).** FE status: see `tasks/PROGRESS.md`. FE lands in `apps/student-app` reusing the shared `packages/`; **P4-08** is the dedicated screens-&-motion epic that the per-story FE widgets feed into.
 
 > **Carry-over into this wave (Phase 1/2 gap closure):** [Backend/Phase-3-Gamification/CARRYOVER-P1-P2-gaps-BE.md](Backend/Phase-3-Gamification/CARRYOVER-P1-P2-gaps-BE.md) (quiz Matching type) + [Frontend/student-app/Phase-3-Gamification/CARRYOVER-P1-P2-gaps-FE.md](Frontend/student-app/Phase-3-Gamification/CARRYOVER-P1-P2-gaps-FE.md) (Reports, account-locked message, Register CAPTCHA, landing ar/RTL, Matching UI).
 
@@ -117,12 +117,12 @@ The Gamification module (`gamification` schema) reacting to the P4-01 learning d
 | P4-03 | Maintain a daily streak | [FE](Frontend/student-app/Phase-3-Gamification/P4-03-FE.md) | [BE](Backend/Phase-3-Gamification/P4-03-BE.md) | BE ✅ · FE 🔲 |
 | P4-04 | Lose hearts and enter Practice Mode | [FE](Frontend/student-app/Phase-3-Gamification/P4-04-FE.md) | [BE](Backend/Phase-3-Gamification/P4-04-BE.md) | BE ✅ · FE 🔲 |
 | P4-05 | Earn badges | [FE](Frontend/student-app/Phase-3-Gamification/P4-05-FE.md) | [BE](Backend/Phase-3-Gamification/P4-05-BE.md) | BE ✅ · FE 🔲 |
-| P4-06 | Complete daily/weekly missions | [FE](Frontend/student-app/Phase-3-Gamification/P4-06-FE.md) | [BE](Backend/Phase-3-Gamification/P4-06-BE.md) | BE 🟡 · FE 🔲 |
-| P4-07 | Compete in weekly leagues | [FE](Frontend/student-app/Phase-3-Gamification/P4-07-FE.md) | [BE](Backend/Phase-3-Gamification/P4-07-BE.md) | 🔲 |
+| P4-06 | Complete daily/weekly missions | [FE](Frontend/student-app/Phase-3-Gamification/P4-06-FE.md) | [BE](Backend/Phase-3-Gamification/P4-06-BE.md) | BE ✅ · FE 🔲 |
+| P4-07 | Compete in weekly leagues | [FE](Frontend/student-app/Phase-3-Gamification/P4-07-FE.md) | [BE](Backend/Phase-3-Gamification/P4-07-BE.md) | BE ✅ · FE 🔲 |
 | P4-08 | Gamification screens & motion *(FE-only epic)* | [FE](Frontend/student-app/Phase-3-Gamification/P4-08-FE.md) | — | FE 🔲 |
-| P4-09 | Re-engagement notifications *(barrier-to-entry BE4; child-data sensitive)* | [FE](Frontend/student-app/Phase-3-Gamification/P4-09-FE.md) | [BE](Backend/Phase-3-Gamification/P4-09-BE.md) | 🔲 |
-| P4-10 | Redis realtime gamification state *(barrier-to-entry BE3; enabler)* | — | [BE](Backend/Phase-3-Gamification/P4-10-BE.md) | 🔲 |
-| P4-11 | Streak freeze, timed events & weekly challenges *(barrier-to-entry)* | [FE](Frontend/student-app/Phase-3-Gamification/P4-11-FE.md) | [BE](Backend/Phase-3-Gamification/P4-11-BE.md) | 🔲 |
+| P4-09 | Re-engagement notifications *(barrier-to-entry BE4; child-data sensitive)* | [FE](Frontend/student-app/Phase-3-Gamification/P4-09-FE.md) | [BE](Backend/Phase-3-Gamification/P4-09-BE.md) | BE ✅ · FE 🔲 |
+| P4-10 | Redis realtime gamification state *(barrier-to-entry BE3; enabler)* | — | [BE](Backend/Phase-3-Gamification/P4-10-BE.md) | BE ✅ |
+| P4-11 | Streak freeze, timed events & weekly challenges *(barrier-to-entry)* | [FE](Frontend/student-app/Phase-3-Gamification/P4-11-FE.md) | [BE](Backend/Phase-3-Gamification/P4-11-BE.md) | BE ✅ · FE 🔲 |
 | P4-12 | Timed-event participation *(per-child progress/completion + eligibility queries; unblocks P9-12)* | [FE](Frontend/student-app/Phase-3-Gamification/P4-12-FE.md) | [BE](Backend/Phase-3-Gamification/P4-12-BE.md) | BE ✅ · FE 🔲 |
 
 ### Phase 4 — AI Tutor *(story IDs `P3-xx`)*
