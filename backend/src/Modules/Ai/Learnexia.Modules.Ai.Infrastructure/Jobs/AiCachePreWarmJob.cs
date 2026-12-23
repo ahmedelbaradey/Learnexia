@@ -15,7 +15,7 @@ using Learnexia.Shared.Kernel.Settings;
 namespace Learnexia.Modules.Ai.Infrastructure.Jobs;
 
 /// <summary>
-/// P3-15 offline cache pre-warm. Generates Explain / Practice responses through the Message Batches API and
+/// P3-15 offline cache pre-warm. Generates Practice responses (Explain pre-warm is disabled — runtime key mismatch) through the Message Batches API and
 /// writes them to <c>ai.AiResponseCache</c> under the EXACT keys the runtime handlers look up, so the first student
 /// request is a cache HIT (zero gateway calls).
 ///

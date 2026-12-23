@@ -1,3 +1,4 @@
+using Learnexia.Modules.Ai.Application.Abstractions;
 using FluentAssertions;
 using Learnexia.Shared.Contracts.Ai;
 using Modules.Ai.UnitTests.Fakes;

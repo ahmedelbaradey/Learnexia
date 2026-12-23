@@ -928,6 +928,14 @@ public sealed class P7_04_QuestionAuthoring_Tests : IAsyncLifetime
     /// </summary>
     private async Task<int> StartAttemptAsync(int lessonId, string studentToken)
     {
+        // P3-15 L-5: only Published questions are served/answerable; admin-authored questions default to Draft.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LearningDbContext>();
+            var drafts = await db.QuizQuestions.Where(q => q.LessonId == lessonId).ToListAsync();
+            foreach (var q in drafts) q.LifecycleState = LifecycleState.Published;
+            await db.SaveChangesAsync();
+        }
         var (resp, root, body) = await SendAsync(HttpMethod.Post,
             $"api/Learning/Quizzes/{lessonId}/Attempt", bearer: studentToken);
         resp.StatusCode.Should().Be(HttpStatusCode.OK,

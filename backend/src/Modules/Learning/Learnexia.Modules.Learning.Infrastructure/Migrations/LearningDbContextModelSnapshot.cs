@@ -690,6 +690,10 @@ namespace Learnexia.Modules.Learning.Infrastructure.Migrations
                     b.Property<int>("GeneratedBy")
                         .HasColumnType("integer");
 
+                    b.Property<string>("GenerationKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -737,6 +741,11 @@ namespace Learnexia.Modules.Learning.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GenerationKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_QuizQuestions_GenerationKey")
+                        .HasFilter("\"GenerationKey\" IS NOT NULL");
 
                     b.HasIndex("LessonId")
                         .HasDatabaseName("IX_QuizQuestions_LessonId");

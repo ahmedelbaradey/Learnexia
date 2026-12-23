@@ -1,3 +1,4 @@
+using Learnexia.Modules.Ai.Application.Abstractions;
 using FluentAssertions;
 using Learnexia.Modules.Ai.Application.Batch;
 using Learnexia.Modules.Ai.Domain.Entities;

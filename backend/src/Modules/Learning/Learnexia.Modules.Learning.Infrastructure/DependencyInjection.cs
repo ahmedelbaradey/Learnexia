@@ -117,6 +117,10 @@ public static class DependencyInjection
         // Scoped: depends on scoped LearningDbContext.
         services.AddScoped<IPedagogicalTreeWriter, PedagogicalTreeWriterAdapter>();
 
+        // P3-15-BE-5d: Cross-module write seam for Ai batch question drafts (IAiQuestionDraftWriter).
+        // Forces Draft + GeneratedBy.AI inside Learning; idempotent on GenerationKey. Scoped (LearningDbContext).
+        services.AddScoped<IAiQuestionDraftWriter, AiQuestionDraftWriterAdapter>();
+
         // BL-03 seam-impl: Cross-module write seam — the SINGLE publish path for KnowledgeEdge rows
         // produced by an approved KGSuggestion (Decision E chokepoint). Encapsulates cross-language +
         // duplicate + acyclic guards (the exact AddKnowledgeEdgeCommandHandler chain).

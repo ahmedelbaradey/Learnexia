@@ -1,7 +1,9 @@
-namespace Learnexia.Shared.Contracts.Ai;
+using Learnexia.Shared.Contracts.Ai;
+
+namespace Learnexia.Modules.Ai.Application.Abstractions;
 
 /// <summary>
-/// Provider-neutral seam for the offline Batch API (P3-15). Used ONLY by the offline
+/// Provider-neutral seam for the offline Batch API (P3-15). Internal to the Ai module (lives in Ai.Application so module isolation makes any outside use a compile error). Used ONLY by the offline
 /// pre-generation jobs (cache pre-warm + bulk question generation) — never on a student
 /// request path. Implemented by <c>ClaudeBatchProvider</c> in <c>Ai.Infrastructure</c>;
 /// test projects substitute a deterministic fake.

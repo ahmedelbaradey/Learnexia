@@ -104,4 +104,10 @@ public class QuizQuestion : AggregateRoot
     /// Stored as <c>text NULL</c>.
     /// </summary>
     public string? FlagReason { get; set; }
+
+    /// <summary>
+    /// P3-15: Deterministic idempotency key (SHA-256 hex, 64 chars) for AI-generated questions.
+    /// NULL for all authored/seeded rows. Partial unique index where not null.
+    /// </summary>
+    public string? GenerationKey { get; set; }
 }

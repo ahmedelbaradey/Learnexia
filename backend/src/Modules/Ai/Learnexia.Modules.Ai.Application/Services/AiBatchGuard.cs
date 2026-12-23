@@ -113,7 +113,7 @@ public sealed class AiBatchGuard
             return AiBatchGuardDecision.Deny(AiBatchErrorCodes.MaxInFlight, route.ModelId);
 
         if (!_gateway.Models.TryGetValue(route.ModelId, out var price) ||
-            (price.InputPricePerMillion <= 0m && price.OutputPricePerMillion <= 0m))
+            price.InputPricePerMillion <= 0m || price.OutputPricePerMillion <= 0m)  // BOTH prices are required: output tokens dominate cost
             return AiBatchGuardDecision.Deny(AiBatchErrorCodes.PricingUnknown, route.ModelId); // cannot enforce a ceiling without a price
 
         var inputTokens  = totalPromptChars / (decimal)CharsPerInputToken;

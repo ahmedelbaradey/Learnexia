@@ -65,7 +65,7 @@ namespace Learnexia.IntegrationTests;
 // No outbound network call is possible: the only provider-facing seams are replaced.
 // =============================================================================
 
-public sealed class P315Factory : WebApplicationFactory<Program>, IAsyncLifetime
+public class P315Factory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
         .WithImage("pgvector/pgvector:pg16")
@@ -83,6 +83,9 @@ public sealed class P315Factory : WebApplicationFactory<Program>, IAsyncLifetime
     public RecordingJobClient Jobs { get; } = new();
 
     public string ConnectionString => _postgres.GetConnectionString();
+
+    /// <summary>True (default) swaps <see cref="IAiQuestionDraftWriter"/> for <see cref="FakeDraftWriter"/>; the real-adapter suite overrides this.</summary>
+    protected virtual bool UseFakeDraftWriter => true;
 
     public async Task InitializeAsync() => await _postgres.StartAsync();
 
@@ -126,8 +129,11 @@ public sealed class P315Factory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<ILearningContextProvider>(Context);
             services.RemoveAll<IKnowledgeNodeReader>();
             services.AddSingleton<IKnowledgeNodeReader>(Nodes);
-            services.RemoveAll<IAiQuestionDraftWriter>();
-            services.AddSingleton<IAiQuestionDraftWriter>(Writer);
+            if (UseFakeDraftWriter)
+            {
+                services.RemoveAll<IAiQuestionDraftWriter>();
+                services.AddSingleton<IAiQuestionDraftWriter>(Writer);
+            }
             services.RemoveAll<IBackgroundJobClient>();
             services.AddSingleton<IBackgroundJobClient>(Jobs);
         });
@@ -148,7 +154,9 @@ public sealed class P315Factory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Ai:Providers:Claude:ApiKey"] = "test-dummy-key",
                 ["Ai:Providers:OpenAi:ApiKey"] = "test-dummy-key",
                 // Runtime cache gate: auto-approve ON so a screened pre-warm row is servable.
-                ["AiHelper:Cache:autoApproveEnabled"] = "true",
+                // NOTE: AiHelper:Cache:* config is ignored since P10-12 (DB-backed settings provider); the runtime default
+                // for ai.cache.autoApproveEnabled is true, which is what these tests rely on. The two keys below are kept
+                // only for the bootstrap fallback and have no effect in this host.
                 ["AiHelper:Cache:safetyPassConfidence"] = "0.95",
                 ["AiHelper:Cache:autoApprovalConfidence"] = "0.85",
                 ["Ai:Safety:MaxRegenerationAttempts"] = "0",

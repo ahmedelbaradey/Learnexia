@@ -98,22 +98,12 @@ public sealed class QuestionGenerationPromptBuilder
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
-    // L1: remove EVERY run of 3+ '<' or '>' (so no fence marker can exist or be rebuilt by nesting), then loop until
-    // stable and also strip the marker tokens themselves.
-    private static readonly System.Text.RegularExpressions.Regex AngleRuns =
-        new("<{3,}|>{3,}", System.Text.RegularExpressions.RegexOptions.Compiled);
-
-    private static string Sanitize(string text)
-    {
-        var current = text;
-        for (var i = 0; i < 16; i++)
-        {
-            var next = AngleRuns.Replace(current, string.Empty)
-                .Replace(FenceOpen, string.Empty, StringComparison.Ordinal)
-                .Replace(FenceClose, string.Empty, StringComparison.Ordinal);
-            if (next == current) break;
-            current = next;
-        }
-        return current.Trim();
-    }
+    // L-1: strip EVERY '<' and '>' from chunk text in ONE pass (converges by construction: removing characters can never
+    // create a new angle bracket), then drop the marker tokens. No iteration cap, so no nested gadget can survive.
+    public static string Sanitize(string text) =>
+        text.Replace("<", string.Empty, StringComparison.Ordinal)
+            .Replace(">", string.Empty, StringComparison.Ordinal)
+            .Replace(FenceOpen, string.Empty, StringComparison.Ordinal)
+            .Replace(FenceClose, string.Empty, StringComparison.Ordinal)
+            .Trim();
 }

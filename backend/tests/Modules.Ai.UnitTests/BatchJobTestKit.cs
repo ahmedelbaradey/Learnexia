@@ -54,7 +54,8 @@ internal sealed class BatchJobKit
         bool withApiKey = true,
         bool withPrice = true,
         bool registerWriter = true,
-        IAiBatchGateway? pollGateway = null)
+        IAiBatchGateway? pollGateway = null,
+        Action<ModelConfig>? configurePrice = null)
     {
         Options = new AiBatchOptions { Enabled = true };
         tweak?.Invoke(Options);
@@ -67,10 +68,11 @@ internal sealed class BatchJobKit
 
         var gatewayOptions = new AiGatewayOptions();
         if (withPrice)
-            gatewayOptions.Models[ModelId] = new ModelConfig
-            {
-                Provider = "Claude", ModelId = ModelId, InputPricePerMillion = 3m, OutputPricePerMillion = 15m,
-            };
+        {
+            var price = new ModelConfig { Provider = "Claude", ModelId = ModelId, InputPricePerMillion = 3m, OutputPricePerMillion = 15m };
+            configurePrice?.Invoke(price);
+            gatewayOptions.Models[ModelId] = price;
+        }
 
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Ai:Providers:Claude:ApiKey"] = withApiKey ? "test-key" : "" })

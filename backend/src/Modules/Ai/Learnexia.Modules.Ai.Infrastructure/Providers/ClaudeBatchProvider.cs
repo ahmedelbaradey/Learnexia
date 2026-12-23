@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Learnexia.Modules.Ai.Application.Abstractions;
 using Learnexia.Modules.Ai.Application.Batch;
 using Learnexia.Modules.Ai.Application.Options;
 using Learnexia.Modules.Ai.Application.Services;

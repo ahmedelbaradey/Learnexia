@@ -27,7 +27,7 @@ namespace Learnexia.Modules.Ai.Infrastructure.Cache;
 /// <para><strong>WRITE path:</strong> DB upsert first (INSERT … ON CONFLICT DO UPDATE), then
 /// populate Redis. Both steps are fail-soft — errors are logged and swallowed.</para>
 ///
-/// <para><strong>Auto-approve kill-switch (<c>AiHelper:Cache:autoApproveEnabled</c>):</strong>
+/// <para><strong>Auto-approve kill-switch (GlobalSettings key <c>ai.cache.autoApproveEnabled</c>; the DB-backed provider wins since P10-12, so the appsettings <c>AiHelper:Cache:*</c> value is ignored):</strong>
 /// Even if the calling handler sets <see cref="AiCacheReviewStatusDto.Approved"/> (because
 /// <see cref="SafeAiResult.Confidence"/> met the threshold), the repository enforces a
 /// final kill-switch check via <see cref="IGlobalSettingsProvider"/>
@@ -53,7 +53,9 @@ public sealed class AiResponseCacheRepository : IAiResponseCache
     private const string RedisKeyPrefix = "ai:rc:";
 
     // IGlobalSettingsProvider key for the auto-approve kill-switch.
-    // Maps to AiHelper:Cache:autoApproveEnabled in appsettings.json via BootstrapDefaultGlobalSettingsProvider.
+    // Since P10-12 the DB-backed IGlobalSettingsProvider (platform.GlobalSettings) wins and does NOT fall back to appsettings
+    // (AiHelper:Cache:*); the bootstrap config provider is only the fallback when no DB provider is registered. A kill-switch
+    // row inserted in platform.GlobalSettings takes effect without a restart; an edit of an existing row needs a restart.
     private const string AutoApproveEnabledKey = "ai.cache.autoApproveEnabled";
 
     // Default TTLs per intent (when IGlobalSettingsProvider does not override).

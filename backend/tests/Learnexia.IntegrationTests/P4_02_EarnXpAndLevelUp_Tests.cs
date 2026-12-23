@@ -372,6 +372,7 @@ public sealed class P4_02_EarnXpAndLevelUp_Tests : IAsyncLifetime
                 CorrectAnswer = correctAnswer,
                 Difficulty    = DifficultyLevel.Easy,
                 GeneratedBy   = GeneratedBy.Curated,
+                LifecycleState = LifecycleState.Published,   // P3-15 L-5: only Published questions are answerable
             };
             db.QuizQuestions.Add(q);
         }

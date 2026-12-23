@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Text;
 using System.Text.Json;
+using Learnexia.Modules.Ai.Application.Abstractions;
 using FluentAssertions;
 using Learnexia.Modules.Ai.Application.Services;
 using Learnexia.Modules.Ai.Infrastructure.Providers;

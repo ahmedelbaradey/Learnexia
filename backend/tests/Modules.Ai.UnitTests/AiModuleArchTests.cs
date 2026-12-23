@@ -1,4 +1,5 @@
 using System.Reflection;
+using Learnexia.Modules.Ai.Application.Abstractions;
 using FluentAssertions;
 using Learnexia.Modules.Ai.Application.Safety;
 using Learnexia.Modules.Ai.Infrastructure.Gateway;
@@ -220,14 +221,6 @@ public sealed class AiModuleArchTests
 
     private static IEnumerable<Type> LearnexiaTopLevelTypes()
     {
-        // L6: force-load every Learnexia.*.dll from the test bin dir, so references from modules the AppDomain has not
-        // touched yet are still scanned (an unloaded assembly would silently escape this test).
-        foreach (var dll in Directory.GetFiles(AppContext.BaseDirectory, "Learnexia.*.dll"))
-        {
-            try { System.Reflection.Assembly.LoadFrom(dll); }
-            catch (Exception ex) when (ex is BadImageFormatException or FileLoadException or FileNotFoundException) { /* skip non-managed/duplicate */ }
-        }
-
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()
                      .Where(a => (a.GetName().Name ?? string.Empty).StartsWith("Learnexia.", StringComparison.Ordinal) && !a.IsDynamic))
         {
@@ -257,6 +250,8 @@ public sealed class AiModuleArchTests
             "Learnexia.Modules.Ai.Infrastructure.Providers.ClaudeBatchProvider",
         };
         var gateway = typeof(IAiBatchGateway);
+        // L-2: the unscreened gateway lives in Ai.Application, so module isolation makes use from any other module a compile error.
+        gateway.Assembly.GetName().Name.Should().Be("Learnexia.Modules.Ai.Application");
 
         var referencing = LearnexiaTopLevelTypes()
             .Where(t => t != gateway && (TypeReferencesIAiGateway(t, gateway) || t.GetInterfaces().Contains(gateway)))
@@ -313,42 +308,6 @@ public sealed class AiModuleArchTests
             .Where(t => t.Namespace == "Learnexia.Modules.Ai.Infrastructure.Jobs" && TypeReferencesIAiGateway(t, typeof(IAiResponseCache)))
             .Select(t => t.Name)
             .Should().Equal("AiCachePreWarmJob");
-    }
-
-    /// <summary>
-    /// P315-ARCH-04 (L6): source-level backstop that does not depend on assembly references — NO file outside the allowed
-    /// set may mention <c>IAiBatchGateway</c>, so another module (even one this test project does not reference) cannot
-    /// inject the unscreened Batch API.
-    /// </summary>
-    [Fact(DisplayName = "P315-ARCH-04 No source file outside the batch jobs/provider/contract mentions IAiBatchGateway")]
-    public void NoSourceFileOutsideAllowed_MentionsIAiBatchGateway()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "Modules"))) dir = dir.Parent;
-        dir.Should().NotBeNull("the backend/src tree must be locatable from the test output");
-
-        // Matched by RELATIVE path (not bare file name) so a same-named file elsewhere cannot slip through.
-        var allowed = new[]
-        {
-            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/Jobs/AiCachePreWarmJob.cs",
-            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/Jobs/AiQuestionBatchJob.cs",
-            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/Jobs/AiBatchPollJob.cs",
-            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/Providers/ClaudeBatchProvider.cs",
-            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/DependencyInjection.cs",
-            "src/Shared/Learnexia.Shared.Contracts/Ai/IAiBatchGateway.cs",
-            "src/Shared/Learnexia.Shared.Contracts/Ai/ISafetyLayer.cs",
-            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/Services/AiBatchJobStore.cs",
-        };
-
-        var offenders = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
-            .Select(f => (Full: f, Rel: Path.GetRelativePath(dir.FullName, f).Replace('\\', '/')))
-            .Where(x => !x.Rel.Contains("/obj/") && !x.Rel.Contains("/bin/"))
-            .Where(x => !allowed.Contains(x.Rel))
-            .Where(x => File.ReadAllText(x.Full).Contains("IAiBatchGateway", StringComparison.Ordinal))
-            .Select(x => x.Rel)
-            .ToList();
-
-        offenders.Should().BeEmpty("only the batch jobs, the provider, its DI registration and the contract may mention the unscreened gateway");
     }
 
     private static bool TypeReferencesIAiGateway(Type type, Type iaigType)

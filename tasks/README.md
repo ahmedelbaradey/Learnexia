@@ -25,7 +25,7 @@ tasks/
     ├── Phase-1-Foundation/   P1-xx-BE.md
     ├── Phase-2-Learning-Core/ P2-xx-BE.md
     ├── Phase-3-Gamification/ P4-xx-BE.md
-    ├── Phase-4-AI-Tutor/     P3-xx-BE.md   (AI gateway/safety/prompt, RAG retrieval, explain/hints, adaptivity/mastery/SR/profile, Lexi recommendation narration P3-14 + P3-14a framing; P3-13a profile-depth = BUILT; P3-15 Batch API + offline pre-generation = SCHEDULED [cost-opt])
+    ├── Phase-4-AI-Tutor/     P3-xx-BE.md   (AI gateway/safety/prompt, RAG retrieval, explain/hints, adaptivity/mastery/SR/profile, Lexi recommendation narration P3-14 + P3-14a framing; P3-13a profile-depth = BUILT; P3-15 Batch API + offline pre-generation = BUILT [cost-opt])
     ├── Phase-5-Parent-Analytics/ P5-xx-BE.md  (parent-scoped read API P5-08, weak-area detection P5-02, weekly report P5-01, report-delivery P5-04 [✅ built via WeeklyRecapReady — traceability], grade-transition P5-06 [parent-initiated, BE+FE], recommendation engine P5-09 + P5-09a profile-aware selection, analytics event-capture backbone P5-03 [NEW Analytics module], data-feedback/calibration loop P5-07 [empirical difficulty + AI-question flagging, propose-only])
     ├── Phase-6-Stabilization/ P6-01-BE.md (perf/load harness: NBomber, NFR-1 p95<500ms), P6-02-BE.md (AI-safety eval + EvalLive tier), P6-04-BE.md (regression golden-journey + triage + launch exit-criteria), P6-05-BE.md (observability: OTel/health/logs), P6-06-BE.md, P6-07-BE.md (access-token revocation, G2)
     ├── Phase-7-Admin-Console/ P7-xx-BE.md
@@ -152,7 +152,7 @@ The AI layer over the learning core. Three new seams: a new **`Ai`** module (gat
 | P3-12 | Interact with the AI tutor UI *(Expo/Tamagui; designer → frontend → e2e)* | [FE](Frontend/student-app/Phase-4-AI-Tutor/P3-12-FE.md) | — |
 | P3-13 | Build the adaptive student profile *(behavioral-only `StudentLearningProfile`; barrier-to-entry BE2)* | — | [BE](Backend/Phase-4-AI-Tutor/P3-13-BE.md) |
 | P3-13a | Behavioral profile depth *(grit/trajectory/time-of-day; ✅ BUILT 2026-12-23)* | [FE (no scope)](Frontend/student-app/Phase-4-AI-Tutor/P3-13a-FE.md) | [BE](Backend/Phase-4-AI-Tutor/P3-13a-BE.md) |
-| P3-15 | AI Batch API & offline pre-generation *(cost optimization; SCHEDULED 2026-12-23)* | [FE (no scope)](Frontend/student-app/Phase-4-AI-Tutor/P3-15-FE.md) | [BE](Backend/Phase-4-AI-Tutor/P3-15-BE.md) |
+| P3-15 | AI Batch API & offline pre-generation *(cost optimization; BUILT 2026-12-23)* | [FE (no scope)](Frontend/student-app/Phase-4-AI-Tutor/P3-15-FE.md) | [BE](Backend/Phase-4-AI-Tutor/P3-15-BE.md) |
 
 ### Phase 7 — Admin Console *(post-MVP)*
 

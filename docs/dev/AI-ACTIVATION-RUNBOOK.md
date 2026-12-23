@@ -16,7 +16,7 @@ The AI Tutor (Explain, Hint, Why-Wrong / Simplify, Similar-Example, Recommendati
 | Provider gateway | `Ai:Providers:Claude:ApiKey` / `Ai:Providers:OpenAi:ApiKey` empty | Provider sends no auth header → upstream 401/403 → gateway returns `AiError.Unavailable` after retries → `SafetyLayer` returns a localized fallback. **No crash.** (`ClaudeProvider.cs:129`, `AiGateway` fail path, `SafetyLayer.cs:123-128`) |
 | RAG context | `AiHelper:ContextProvider` empty | `EmptyLearningContextProvider` is wired — always returns zero curriculum chunks → the tutor refuses-and-redirects (graceful degradation AC-4). (`Curriculum/.../DependencyInjection.cs`, `AiModule.cs`) |
 | Embedding service | `Curriculum:Embedding:BaseUrl` empty | `BgeM3EmbeddingProvider` logs `[RAG DORMANT]` and returns null on every call. (`BgeM3EmbeddingProvider.cs`) |
-| Response cache serving | `AiHelper:Cache:autoApproveEnabled` (default `true`) | See §8 — serving IS reachable once a provider key is present; the kill-switch can freeze it. |
+| Response cache serving | GlobalSettings key `ai.cache.autoApproveEnabled` (default `true`) | See §8 — serving IS reachable once a provider key is present; the kill-switch can freeze it. **Not** an appsettings/env value — see the correction in §2 and §10. |
 
 **The config-gated activation model.** Each capability turns on independently by setting a config key (env var). No code path is conditionally compiled; the same binary runs dormant or live. Gates mirror the codebase's "feature-present-when-configured" idiom (same as Redis-when-present and OTLP-when-set).
 
@@ -69,9 +69,11 @@ Env-var form uses double underscores (`__`) for config-section nesting (ASP.NET 
 
 | Env var (`__` form) | Colon path | Default | Purpose |
 |---|---|---|---|
-| `AiHelper__Cache__autoApproveEnabled` | `AiHelper:Cache:autoApproveEnabled` | `true` | Master kill-switch for serving cached responses. `false` freezes everything at PendingReview (dormant). |
+| *(none — not an env var)* | GlobalSettings key `ai.cache.autoApproveEnabled` | `true` | Master kill-switch for serving cached responses. `false` freezes **new** approvals only (new rows stay PendingReview); already-Approved rows keep serving. **CORRECTION:** `AiHelper__Cache__autoApproveEnabled` has NO effect since P10-12 — see the note below this table. |
 | `AiHelper__Cache__safetyPassConfidence` | `AiHelper:Cache:safetyPassConfidence` | `0.90` | Confidence assigned when all safety checks pass. Must be ≥ `autoApprovalConfidence` for auto-approval to fire. |
 | `AiHelper__Cache__autoApprovalConfidence` | `AiHelper:Cache:autoApprovalConfidence` | `0.85` | Min confidence to auto-approve a generated response into the served cache. |
+
+> **CORRECTION (verified in code, 2026-12-23): the `AiHelper:Cache:*` rows in this table are IGNORED at runtime.** Since P10-12 the DB-backed `DbBackedGlobalSettingsProvider` (registered last) wins, and it falls back only to the **code default** passed by the caller, never to appsettings/env. The runtime keys are the GlobalSettings keys `ai.cache.autoApproveEnabled`, `ai.cache.safetyPassConfidence`, `ai.cache.autoApprovalConfidence`. Only the `ai.cache.autoApprovalConfidence` / `practicePoolSize` / `whyWrongVariantCap` keys are admin-editable today (`PUT api/Admin/GlobalSettings/{key}`); `ai.cache.autoApproveEnabled` and `safetyPassConfidence` are NOT in `GlobalSettingKeys.ManagedKeys`, so the endpoint rejects them. Working kill-switch today (`UpdatedBy` and `UpdatedAt` are NOT NULL with no defaults, so they must be supplied): `INSERT INTO platform."GlobalSettings" ("Key","Value","Type","UpdatedBy","UpdatedAt") VALUES ('ai.cache.autoApproveEnabled','false',4,'devops-killswitch',now()) ON CONFLICT ("Key") DO UPDATE SET "Value"='false', "UpdatedBy"='devops-killswitch', "UpdatedAt"=now();` A missing key is not cached by the provider, so a freshly inserted row is honoured without a restart; an UPDATE of a row that was already read is cached per instance until restart (warm-up caches every existing row). The switch freezes **new** approvals only: already-Approved pre-warm rows keep serving (DB + Redis TTL) until invalidated. Tracked as proposed follow-up (b) in HANDOFF.
 
 ### Safety (defaults are correct; do not weaken)
 
@@ -212,7 +214,7 @@ Do these in order. Steps 1–2 can run in parallel; do not flip `Rag` (step 5) b
 | RAG retrieval seam (pgvector cosine over HNSW) | **READY-BUT-DORMANT** — `RagContextProvider` does real server-side retrieval; `EmptyLearningContextProvider` wired until `AiHelper:ContextProvider=Rag`. | `RagContextProvider.cs`, `RetrieveChunksQueryHandler.cs`, `Curriculum/.../DependencyInjection.cs` |
 | BGE-M3 embedding client | **READY-BUT-DORMANT** — TEI HTTP client; dormant (`[RAG DORMANT]`) until `BaseUrl`+`ModelVersion` set; parity guard enforces version stamp. | `BgeM3EmbeddingProvider.cs`, `EmbeddingSettings.cs` |
 | pgvector storage + re-embed job | **READY** — `curriculum.chunk_embeddings_bge_m3` `vector(1024)` + HNSW; admin `POST /api/Admin/Curriculum/ReEmbed` → idempotent Hangfire job. Corpus still on placeholder vectors until run. | migration `20260613213836_InitialCurriculum`, `ReEmbedController.cs`, `ReEmbedCurriculumJob.cs` |
-| AiResponseCache (serving) | **READY-BUT-DORMANT — but NOT for the reason the HANDOFF claims.** The stale note says "serving dormant until a Confidence signal is wired." **Code now wires Confidence:** `SafetyLayer` assigns `safetyPassConfidence` (default 0.90) on the genuine safety-pass path, which exceeds `autoApprovalConfidence` (0.85) → entries auto-approve and become servable. Serving is therefore reachable **once a provider key exists**; it is gated only by the runtime kill-switch `AiHelper:Cache:autoApproveEnabled` (default `true` = active). Set that to `false` to freeze serving without a deploy. | `SafetyLayer.cs:140-158`, `ExplainConceptCommandHandler.cs` (approval gate), `AiResponseCacheRepository.cs:105-156`, `AiResponseCache.cs:77-82`, `appsettings.json:89-114` |
+| AiResponseCache (serving) | **READY-BUT-DORMANT — but NOT for the reason the HANDOFF claims.** The stale note says "serving dormant until a Confidence signal is wired." **Code now wires Confidence:** `SafetyLayer` assigns `safetyPassConfidence` (default 0.90) on the genuine safety-pass path, which exceeds `autoApprovalConfidence` (0.85) → entries auto-approve and become servable. Serving is therefore reachable **once a provider key exists**; it is gated only by the runtime kill-switch GlobalSettings key `ai.cache.autoApproveEnabled` (default `true` = active; NOT the appsettings `AiHelper:Cache:autoApproveEnabled`, which is ignored since P10-12 — see §2 note and §10). Set the DB key to `false` to freeze serving without a deploy. | `SafetyLayer.cs:140-158`, `ExplainConceptCommandHandler.cs` (approval gate), `AiResponseCacheRepository.cs:105-156`, `AiResponseCache.cs:77-82`, `appsettings.json:89-114` |
 | Prompt cache (Anthropic ephemeral) | **READY (active when Claude is live)** — `cache_control:{type:ephemeral}` applied to the language tone-frame system prompt; unconditional when `CacheableSystemPrompt` is set (it always is, per language). Claude only; no flag. | `ClaudeProvider.cs:164-176`, `PromptBuilder.cs:93-100` |
 | Safety layer (toxicity / age / hallucination + regen + fail-closed) | **READY** — all checks on by default; fail-closed on gateway failure; persists `SafetyEvent`. | `SafetyLayer.cs`, `SafetyOptions.cs`, `appsettings.json:159-167` |
 | Offline eval harness + admin results endpoint | **READY (offline only)** — 62 cases, ar+en, 100% threshold; `GET /api/Admin/AiSafety/evals`. | `SafetyEvalHarnessTests.cs`, `safety-eval-set.json`, `AdminAiSafetyController.cs`, `IAiSafetyEvalResultsQuery` |
@@ -229,9 +231,60 @@ Do these in order. Steps 1–2 can run in parallel; do not flip `Rag` (step 5) b
 All steps are config/runtime; revert in this order for the cleanest fallback:
 
 1. **Stop grounded answers first:** unset / change `AiHelper__ContextProvider` away from `Rag` (e.g. empty). Restart. The tutor reverts to `EmptyLearningContextProvider` (refuse-and-redirect). This is the safest single first move if RAG quality is bad.
-2. **Freeze cached serving (no restart needed):** set `AiHelper__Cache__autoApproveEnabled=false`. New approvals stop and the repository downgrades Approved→PendingReview, restoring pre-activation cache behavior. (`AiResponseCacheRepository.cs:142-156`)
+2. **Freeze NEW cache approvals** (no restart only when INSERTING the missing row; UPDATING an existing row needs a restart of every instance, as in the §2 note; already-Approved rows keep serving until invalidated): set the GlobalSettings key `ai.cache.autoApproveEnabled` to `false` (DB row in `platform."GlobalSettings"` — see the §2 correction; the `AiHelper__Cache__autoApproveEnabled` env var does nothing). New approvals stop and the repository downgrades Approved→PendingReview, restoring pre-activation cache behavior. (`AiResponseCacheRepository.cs:142-156`)
 3. **Fully dormant the gateway:** clear `Ai__Providers__Claude__ApiKey` (and OpenAI). Restart. All AI calls return `AiError.Unavailable` → localized fallback. No crash. (`AiGateway` fail path, `SafetyLayer.cs:123-128`)
 4. **Optional:** point `Curriculum__Embedding__BaseUrl` to empty to mark RAG dormant at the embedding layer, and tear down the TEI service. Embedded vectors remain in pgvector (harmless; re-flip later without re-embedding if the model version is unchanged).
 5. **Verify rolled back:** `GET /health` → `ai-gateway` entry should read `Degraded` ("AI Tutor dormant") once keys are cleared; startup logs should show `[DORMANT]` / EmptyLearningContextProvider active.
 
 Each gate is independent — you can roll back RAG only (step 1) while keeping the provider live, or freeze the cache only (step 2) without touching anything else.
+
+---
+
+## 10. P3-15 — Batch API pre-generation (activation + operations)
+
+Everything under `Ai:Batch` is **off by default**. With `Ai:Batch:Enabled=false` nothing is scheduled, nothing is submitted, and the admin triggers return a localized "disabled" error.
+
+### 10.1 BLOCKING pre-deploy step (M2) — `ai.__EFMigrationsHistory`
+This build makes `AiModule.InitializeAsync` run `AiDbContext.Database.MigrateAsync()` at startup. Before the **first deploy of this build** to any environment that already has an `ai` schema:
+1. Check whether `ai."__EFMigrationsHistory"` exists in prod.
+2. If the `ai` tables exist **without** a history table (the schema was created outside EF migrations), `MigrateAsync` would try to re-create them and fail. **A startup migration failure stops the WHOLE host** (the call is unguarded in the Host init block), not just the Ai module. Baseline first: create `ai."__EFMigrationsHistory"` (`"MigrationId" varchar(150) PRIMARY KEY, "ProductVersion" varchar(32) NOT NULL`), then insert a row **only for each earlier migration whose tables really exist** (ProductVersion `10.0.8`), so only the new batch-table migration runs. The earlier Ai migration ids are:
+   - `20260613185735_AddSafetyEventsTable`
+   - `20260615002328_AddAiResponseCacheTable`
+   - `20260619125145_P7_11_AddAiUsageLog`
+3. Confirm the application DB role has **DDL rights on schema `ai`** (CREATE TABLE / CREATE INDEX / ALTER). Without it the migration fails at boot.
+4. Fresh environments need nothing: `MigrateAsync` creates everything.
+
+### 10.2 Pricing prerequisite (otherwise every run is denied)
+Set a price for every model in the allow-list: `Ai:Gateway:Models:<modelId>` with `InputPricePerMillion` / `OutputPricePerMillion` (env `Ai__Gateway__Models__<modelId>__InputPricePerMillion`, ...). **Both** prices are required: a model with either price missing or <= 0 makes the cost guard deny every run with `PRICING_UNKNOWN` (the estimate cannot be computed, so it fails closed).
+
+### 10.3 Enabling
+| Setting | Purpose |
+|---|---|
+| `Ai__Batch__Enabled=true` | Master switch. Also needed for the recurring jobs to be registered. |
+| `Ai__Batch__PollCron` (default `*/5 * * * *`) | Poller that advances submitted batches. Must be on whenever any batch can be in flight. |
+| `Ai__Batch__PreWarmCron`, `Ai__Batch__QuestionGenCron` | Empty = that job is never scheduled (admin trigger only). Set a cron to schedule it. |
+| `Ai__Providers__Claude__ApiKey` | Required. The Message Batches API is Claude-only. |
+| `AiHelper__ContextProvider=Rag` + a re-embedded corpus (§4, §5) | Required for grounding. Targets with no curriculum chunks are declined, never generated ungrounded. |
+
+Activation order: pricing (10.2) -> Claude key -> RAG live (§3-§5) -> `Enabled=true` + poll cron -> one **admin-triggered** small run (`POST api/Admin/Ai/Batch/PreWarm` / `.../Questions`, AdminOnly) and inspect `GET api/Admin/Ai/Batch/Jobs` -> only then set the generation crons.
+
+**AC-18 (enabled but no key):** with the feature enabled and no Claude key, **no job row is created** — the run is declined up front and only logged (`PROVIDER_UNAVAILABLE`). Do not look for a `Failed` row to detect a missing key; check the logs / `GET /health`.
+
+### 10.4 Guardrails to tune before the first real run
+- **Model allow-list** `Ai:Batch:AllowedModels` (list; empty = **Sonnet only**, `claude-sonnet-4-6`). A model not in the list is refused. Note .NET list binding appends, so set the full list explicitly.
+- **Per-run cost cap** `MaxEstimatedCostUsdPerRun` (default `5`): worst-case estimate = price x `PriceMultiplier` (0.5, the batch discount) x max tokens x requests; a run whose estimate exceeds it is aborted before any submit.
+- **Daily cost cap** `MaxEstimatedCostUsdPerDay` (default `10`): a rolling 24 hours over provider-accepted jobs (orphan submits are not counted).
+- Size caps: `MaxRequestsPerBatch` (500), `MaxBatchesPerRun` (1), `MaxTokensPerRequest` (1024), `MaxInFlightBatches` (2), `QuestionsPerSkill`. The in-flight check is read-then-act and can be exceeded by one concurrent run (accepted, I6).
+- `ResultRetentionDays` (28): Anthropic keeps batch results ~29 days; a job older than the setting is failed rather than polled forever.
+
+### 10.5 Disabling / rollback (I5)
+**Let in-flight batches finish before disabling.** Setting `Enabled=false` removes the recurring jobs **including the poller**, so any batch still `Submitted` is orphaned: it is billed by the provider but its results are never processed (the rows stay `Submitted` until `ResultRetentionDays`; they are failed only when the poller next runs, i.e. after re-enabling). Procedure: set the generation crons empty -> wait until `GET api/Admin/Ai/Batch/Jobs` shows no `Submitted`/`Processing` jobs -> then `Enabled=false`. Draft questions already created are untouched by disabling; unwanted ones are removed through the normal P7-05 lifecycle.
+
+### 10.6 Operational notes
+- Pre-warm covers the **Practice pool only** (Explain pre-warm is disabled — runtime key mismatch, HANDOFF follow-up (a)). Pre-warmed rows follow the same auto-approve gate as runtime rows and the same kill-switch (`ai.cache.autoApproveEnabled`, see the §2 correction).
+- Generated questions are **Draft only**, one moderation item each (`source AiGeneratedQuestion`); nothing is ever auto-published.
+- Batch usage is recorded in `ai.AiUsageLogs` at the discounted price with a distinguishable provider marker.
+- Scope probing covers grade ids 1..12 only (HANDOFF follow-up (c)).
+- **Privacy (provider retention):** the Message Batches API is **not** zero-data-retention. Prompts (curriculum chunks) and generated output are retained by the provider for about 29 days. Prompts are student-less by construction (no child data), but this must be acknowledged in the data-processing record before enabling.
+- **Orphan-submit residual:** if the provider accepts a batch but recording it locally (`MarkSubmitted`) fails, the batch is billed and never collected; the row is swept to `Failed` (`ORPHAN_SUBMIT`) with a warning log, and its cost is not in the daily cap. Watch the logs for `ORPHAN_SUBMIT`.
+- **Answer gate:** since this build a student can only submit answers to Published + Active questions, so unreviewed AI Drafts in a live lesson are never answerable.
