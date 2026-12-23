@@ -66,6 +66,7 @@ public interface IKnowledgeNodeReader
 /// <param name="GradeNumber">Grade number (1–6) — the actual school grade number, NOT the Grade.Id FK.
 /// Used by the BL-03 infer_edges PayloadJson emitter to write <c>grade</c> per node as Python expects.</param>
 /// <param name="Difficulty">Difficulty on a 1–5 scale (plain int).</param>
+/// <param name="SkillId">P3-15: the Learning <c>Skill.Id</c> this node wraps (null for standalone concept/checkpoint nodes). This is the id the AI runtime and curriculum chunks key on — NOT <paramref name="NodeId"/>. Trailing optional so existing callers stay compatible.</param>
 public sealed record KnowledgeNodeSummaryDto(
     int NodeId,
     string? SkillKey,
@@ -74,4 +75,5 @@ public sealed record KnowledgeNodeSummaryDto(
     int SubjectCode,
     int GradeId,
     int GradeNumber,
-    int Difficulty);
+    int Difficulty,
+    int? SkillId = null);

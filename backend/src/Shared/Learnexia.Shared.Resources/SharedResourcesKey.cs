@@ -2469,5 +2469,35 @@
         /// </summary>
         public const string IngestionReviewItemTreeWriteFailed = "IngestionReviewItemTreeWriteFailed";
 
+        /// <summary>Returned by the admin AI-batch trigger endpoints while <c>Ai:Batch:Enabled</c> is false.</summary>
+        public const string AiBatchDisabled = "AiBatchDisabled";
+
+        /// <summary>Returned when an admin queues an AI cache pre-warm run.</summary>
+        public const string AiBatchPreWarmEnqueued = "AiBatchPreWarmEnqueued";
+
+        /// <summary>Returned when an admin queues an AI bulk question-generation run.</summary>
+        public const string AiBatchQuestionGenEnqueued = "AiBatchQuestionGenEnqueued";
+
+        /// <summary>Returned by the admin AI-batch job list/detail endpoints.</summary>
+        public const string AiBatchJobsRetrievedSuccessfully = "AiBatchJobsRetrievedSuccessfully";
+
+        /// <summary>Returned when an AI batch job id does not exist.</summary>
+        public const string AiBatchJobNotFound = "AiBatchJobNotFound";
+
+        /// <summary>Validation: AI batch trigger subject code out of range.</summary>
+        public const string AiBatchInvalidSubjectCode = "AiBatchInvalidSubjectCode";
+
+        /// <summary>Validation: AI batch trigger grade id invalid.</summary>
+        public const string AiBatchInvalidGradeId = "AiBatchInvalidGradeId";
+
+        /// <summary>Validation: AI batch trigger language invalid.</summary>
+        public const string AiBatchInvalidLanguage = "AiBatchInvalidLanguage";
+
+        /// <summary>Validation: AI batch trigger questions-per-skill out of range.</summary>
+        public const string AiBatchInvalidQuestionsPerSkill = "AiBatchInvalidQuestionsPerSkill";
+
+        /// <summary>Returned when an AI batch run of the same kind is already pending/in flight.</summary>
+        public const string AiBatchRunAlreadyInFlight = "AiBatchRunAlreadyInFlight";
+
     }
 }

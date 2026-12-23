@@ -172,7 +172,12 @@ public class AttemptWriteService : IAttemptWriteService
     public async Task<QuizQuestion?> GetQuestionForAnswerAsync(int questionId, int lessonId, CancellationToken ct = default)
         => await _dbContext.QuizQuestions
             .AsNoTracking()
-            .FirstOrDefaultAsync(q => q.Id == questionId && q.LessonId == lessonId, ct);
+            // P3-15 L-5: only questions a student could legitimately have been served (Published + Active) are
+            // gradable. An unreviewed AI Draft (or an inactive question) in the same lesson must never be answerable,
+            // otherwise a wrong answer would leak its answer key. QualityState is deliberately NOT filtered
+            // (P5-07: in-flight attempts keep scoring questions flagged after being served).
+            .FirstOrDefaultAsync(q => q.Id == questionId && q.LessonId == lessonId
+                                   && q.IsActive && q.LifecycleState == LifecycleState.Published, ct);
 
     /// <inheritdoc/>
     public async Task<bool> IsAlreadyAnsweredAsync(int attemptId, int questionId, CancellationToken ct = default)

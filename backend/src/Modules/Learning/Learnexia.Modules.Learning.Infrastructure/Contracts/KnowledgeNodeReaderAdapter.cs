@@ -68,7 +68,8 @@ public sealed class KnowledgeNodeReaderAdapter : IKnowledgeNodeReader
                 (int)x.subject.SubjectCode,
                 x.node.GradeId,
                 x.grade.Number,
-                x.node.Difficulty))
+                x.node.Difficulty,
+                x.node.SkillId))
             .ToListAsync(ct);
 
         _logger.LogInfo(
@@ -112,7 +113,8 @@ public sealed class KnowledgeNodeReaderAdapter : IKnowledgeNodeReader
                 (int)x.subject.SubjectCode,
                 x.node.GradeId,
                 x.grade.Number,
-                x.node.Difficulty))
+                x.node.Difficulty,
+                x.node.SkillId))
             .ToListAsync(ct);
 
         _logger.LogInfo(

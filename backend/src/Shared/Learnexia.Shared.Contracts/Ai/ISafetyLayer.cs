@@ -50,4 +50,25 @@ public interface ISafetyLayer
     /// with <see cref="SafetyVerdict.Blocked"/> or <see cref="SafetyVerdict.Fallback"/>.</para>
     /// </summary>
     Task<SafeAiResult> GenerateSafeAsync(AiRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Screen-only path for OFFLINE/batch callers (P3-15): runs the same enabled output checks as
+    /// <see cref="GenerateSafeAsync"/> on already-generated <paramref name="content"/>, with NO gateway call.
+    ///
+    /// <para>Differences from the runtime path: no input screen, and no regeneration — a
+    /// <see cref="CheckOutcome.NeedsRegeneration"/> verdict is treated as a rejection
+    /// (<see cref="SafetyVerdict.Blocked"/>). Blocks write a <c>SafetyEvent</c> + flagged event exactly as today.
+    /// <see cref="SafeAiResult.Confidence"/> is set only on pass. Fail-closed: any error or cancellation
+    /// returns a blocked result. Never throws.</para>
+    /// </summary>
+    /// <param name="content">The generated text to screen (UNSCREENED model output).</param>
+    /// <param name="language">Language of the content.</param>
+    /// <param name="task">Task kind, recorded on the safety event.</param>
+    /// <param name="groundingChunks">Optional curriculum chunks for grounded hallucination scoring.</param>
+    Task<SafeAiResult> ScreenAsync(
+        string content,
+        TutorLanguage language,
+        AiTaskKind task,
+        IReadOnlyList<CurriculumContextChunk>? groundingChunks,
+        CancellationToken ct = default);
 }

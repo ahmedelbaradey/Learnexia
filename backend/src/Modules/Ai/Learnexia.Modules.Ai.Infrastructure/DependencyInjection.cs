@@ -6,6 +6,7 @@ using Learnexia.Modules.Ai.Application.Services;
 using Learnexia.Modules.Ai.Domain.Safety;
 using Learnexia.Modules.Ai.Infrastructure.Cache;
 using Learnexia.Modules.Ai.Infrastructure.Gateway;
+using Learnexia.Modules.Ai.Infrastructure.Jobs;
 using Learnexia.Modules.Ai.Infrastructure.Persistence;
 using Learnexia.Modules.Ai.Infrastructure.Providers;
 using Learnexia.Modules.Ai.Infrastructure.Readiness;
@@ -25,6 +26,8 @@ namespace Learnexia.Modules.Ai.Infrastructure;
 
 public static class DependencyInjection
 {
+    private static HttpMessageHandler NoRedirectHandler() => new SocketsHttpHandler { AllowAutoRedirect = false };
+
     public static IServiceCollection AddAiInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -47,6 +50,10 @@ public static class DependencyInjection
         services.Configure<SafetyOptions>(
             configuration.GetSection(SafetyOptions.SectionName));
 
+        // P3-15: offline batch pre-generation options (Ai:Batch). Everything is off by default.
+        services.Configure<AiBatchOptions>(
+            configuration.GetSection(AiBatchOptions.SectionName));
+
         // Logger (Singleton, mirrors Learning/Gamification pattern — no duplicate if already registered).
         services.AddSingleton<ILoggerManager, LoggerManager>();
 
@@ -61,17 +68,38 @@ public static class DependencyInjection
             client.BaseAddress = new Uri("https://api.anthropic.com/");
             client.DefaultRequestHeaders.Add(
                 "anthropic-version", "2023-06-01");
-        });
+        })
+        // M1: never follow redirects — a 3xx would re-send the custom x-api-key header to the Location host.
+        // Any 3xx now surfaces as a plain non-success status (a typed rejected request).
+        .ConfigurePrimaryHttpMessageHandler(NoRedirectHandler);
 
         // Named HttpClient — OpenAI.
         services.AddHttpClient(OpenAiProvider.HttpClientName, client =>
         {
             client.BaseAddress = new Uri("https://api.openai.com/");
-        });
+        })
+        .ConfigurePrimaryHttpMessageHandler(NoRedirectHandler);   // M1: same rule for the OpenAI bearer key
 
         // Provider adapters (Scoped — each request gets its own instance; HttpClient is pooled via factory).
         services.AddScoped<IAiProvider, ClaudeProvider>();
         services.AddScoped<IAiProvider, OpenAiProvider>();
+
+        // P3-15: offline Batch API gateway. ONE interface, ONE production implementation (the deterministic fake is test-only).
+        // Reuses the "claude" named HttpClient; used only by the offline pre-generation jobs, never on a student request path.
+        services.AddScoped<IAiBatchGateway, ClaudeBatchProvider>();
+
+        // P3-15: batch job/item persistence (Scoped — depends on scoped AiDbContext).
+        services.AddScoped<IAiBatchJobStore, AiBatchJobStore>();
+
+        // P3-15: offline jobs. Transient like CalibrationJob; Hangfire's ASP.NET Core activator resolves them inside a
+        // per-job DI scope, so scoped dependencies are constructor-injected. No base class / registry (rule #8).
+        // AiQuestionBatchJob resolves IAiQuestionDraftWriter lazily (the production writer lands in Batch 6 — no placeholder registered).
+        services.AddTransient<AiCachePreWarmJob>();
+        services.AddTransient<AiQuestionBatchJob>();
+        services.AddTransient<AiBatchPollJob>();
+
+        // P3-15 BE-11: admin trigger/status service (enqueue via Hangfire; counts-only reads).
+        services.AddScoped<IAiBatchAdminService, AiBatchAdminService>();
 
         // Gateway facade (Scoped — resolves IAiProvider collection per request).
         services.AddScoped<IAiGateway, AiGateway>();

@@ -92,6 +92,17 @@ public class QuizQuestionConfig : IEntityTypeConfiguration<QuizQuestion>
         builder.Property(x => x.FlagReason)
             .IsRequired(false);
 
+        // P3-15: GenerationKey — AI batch idempotency key; NULL for existing rows.
+        builder.Property(x => x.GenerationKey)
+            .HasColumnType("character varying(64)")
+            .HasMaxLength(64)
+            .IsRequired(false);
+
+        builder.HasIndex(x => x.GenerationKey)
+            .IsUnique()
+            .HasFilter("\"GenerationKey\" IS NOT NULL")
+            .HasDatabaseName("UX_QuizQuestions_GenerationKey");
+
         builder.HasIndex(x => x.LessonId)
             .HasDatabaseName("IX_QuizQuestions_LessonId");
 

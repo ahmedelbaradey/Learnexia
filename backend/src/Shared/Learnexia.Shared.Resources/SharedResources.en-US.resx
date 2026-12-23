@@ -2868,4 +2868,34 @@ You should add board members to be able to perform fund activities, at least 2 i
   <data name="IngestionReviewItemTreeWriteFailed" xml:space="preserve">
     <value>The review item's payload is missing required fields (title or skill_key) and cannot be promoted to the learning tree. Please re-ingest the document to regenerate the payload.</value>
   </data>
+  <data name="AiBatchDisabled" xml:space="preserve">
+    <value>AI batch pre-generation is disabled. Enable it in configuration before triggering a run.</value>
+  </data>
+  <data name="AiBatchPreWarmEnqueued" xml:space="preserve">
+    <value>The AI cache pre-warm run has been queued.</value>
+  </data>
+  <data name="AiBatchQuestionGenEnqueued" xml:space="preserve">
+    <value>The AI question-generation run has been queued.</value>
+  </data>
+  <data name="AiBatchJobsRetrievedSuccessfully" xml:space="preserve">
+    <value>AI batch jobs retrieved successfully.</value>
+  </data>
+  <data name="AiBatchJobNotFound" xml:space="preserve">
+    <value>The AI batch job was not found.</value>
+  </data>
+  <data name="AiBatchInvalidSubjectCode" xml:space="preserve">
+    <value>Subject code must be between 0 and 3.</value>
+  </data>
+  <data name="AiBatchInvalidGradeId" xml:space="preserve">
+    <value>Grade id must be a positive number.</value>
+  </data>
+  <data name="AiBatchInvalidLanguage" xml:space="preserve">
+    <value>Language must be Arabic or English.</value>
+  </data>
+  <data name="AiBatchInvalidQuestionsPerSkill" xml:space="preserve">
+    <value>Questions per skill must be between 1 and 10.</value>
+  </data>
+  <data name="AiBatchRunAlreadyInFlight" xml:space="preserve">
+    <value>A run of this kind is already in progress. Wait for it to finish before starting another.</value>
+  </data>
 </root>

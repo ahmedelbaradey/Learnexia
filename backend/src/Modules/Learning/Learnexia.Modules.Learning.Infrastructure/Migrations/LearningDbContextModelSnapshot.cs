@@ -690,6 +690,10 @@ namespace Learnexia.Modules.Learning.Infrastructure.Migrations
                     b.Property<int>("GeneratedBy")
                         .HasColumnType("integer");
 
+                    b.Property<string>("GenerationKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -737,6 +741,11 @@ namespace Learnexia.Modules.Learning.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GenerationKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_QuizQuestions_GenerationKey")
+                        .HasFilter("\"GenerationKey\" IS NOT NULL");
 
                     b.HasIndex("LessonId")
                         .HasDatabaseName("IX_QuizQuestions_LessonId");
@@ -908,6 +917,12 @@ namespace Learnexia.Modules.Learning.Infrastructure.Migrations
                     b.Property<DateTime?>("LastRecomputedAt")
                         .HasColumnType("timestamptz");
 
+                    b.Property<string>("MasteryTrajectory")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("PersistenceSignal")
+                        .HasColumnType("jsonb");
+
                     b.Property<int>("PreferredExplanationStyle")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -921,6 +936,9 @@ namespace Learnexia.Modules.Learning.Infrastructure.Migrations
 
                     b.Property<int>("StudentId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TimeOfDaySignal")
+                        .HasColumnType("jsonb");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

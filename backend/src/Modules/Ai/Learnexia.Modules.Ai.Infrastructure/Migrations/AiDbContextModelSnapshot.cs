@@ -23,6 +23,176 @@ namespace Learnexia.Modules.Ai.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Learnexia.Modules.Ai.Domain.Entities.AiBatchJob", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal?>("ActualCostUsd")
+                        .HasColumnType("numeric(12,6)");
+
+                    b.Property<int>("CanceledCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTime?>("EndedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int>("ErroredCount")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("EstimatedCostUsd")
+                        .HasColumnType("numeric(12,6)");
+
+                    b.Property<int>("ExpiredCount")
+                        .HasColumnType("integer");
+
+                    b.Property<short>("JobKind")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("LastErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("LastPolledAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("ModelId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("PersistedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PollAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ProviderBatchId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("RejectedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RequestCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ScopeJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("SkippedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTime?>("SubmittedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<int>("SucceededCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TriggerSource")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("TriggeredByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProviderBatchId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AiBatchJobs_ProviderBatchId")
+                        .HasFilter("\"ProviderBatchId\" IS NOT NULL");
+
+                    b.HasIndex("Status", "LastPolledAtUtc")
+                        .HasDatabaseName("IX_AiBatchJobs_Status_LastPolledAtUtc");
+
+                    b.ToTable("AiBatchJobs", "ai");
+                });
+
+            modelBuilder.Entity("Learnexia.Modules.Ai.Domain.Entities.AiBatchJobItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CustomId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<short>("ItemKind")
+                        .HasColumnType("smallint");
+
+                    b.Property<long>("JobId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("ProcessedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("ResultRef")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobId", "CustomId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AiBatchJobItems_JobId_CustomId");
+
+                    b.HasIndex(new[] { "IdempotencyKey" }, "IX_AiBatchJobItems_IdempotencyKey")
+                        .HasDatabaseName("IX_AiBatchJobItems_IdempotencyKey");
+
+                    b.HasIndex(new[] { "IdempotencyKey" }, "UX_AiBatchJobItems_IdempotencyKey_InFlight")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AiBatchJobItems_IdempotencyKey_InFlight")
+                        .HasFilter("\"Status\" = 0");
+
+                    b.ToTable("AiBatchJobItems", "ai");
+                });
+
             modelBuilder.Entity("Learnexia.Modules.Ai.Domain.Entities.AiResponseCache", b =>
                 {
                     b.Property<long>("Id")
@@ -227,6 +397,22 @@ namespace Learnexia.Modules.Ai.Infrastructure.Migrations
                         .HasDatabaseName("IX_SafetyEvents_StudentId");
 
                     b.ToTable("SafetyEvents", "ai");
+                });
+
+            modelBuilder.Entity("Learnexia.Modules.Ai.Domain.Entities.AiBatchJobItem", b =>
+                {
+                    b.HasOne("Learnexia.Modules.Ai.Domain.Entities.AiBatchJob", "Job")
+                        .WithMany("Items")
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Job");
+                });
+
+            modelBuilder.Entity("Learnexia.Modules.Ai.Domain.Entities.AiBatchJob", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,8 +1,14 @@
+using Hangfire;
 using Learnexia.Modules.Ai.Application;
+using Learnexia.Modules.Ai.Application.Options;
 using Learnexia.Modules.Ai.Infrastructure;
+using Learnexia.Modules.Ai.Infrastructure.Jobs;
+using Learnexia.Modules.Ai.Infrastructure.Persistence;
 using Learnexia.Shared.Kernel.Abstractions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Learnexia.Modules.Ai.Api;
 
@@ -26,7 +32,7 @@ public static class AiModule
     }
 
     /// <summary>
-    /// Host-callable startup hook. Logs the AI provider key configuration status so the
+    /// Host-callable startup hook. Applies pending Ai migrations, then logs the AI provider key configuration status so the
     /// lead can confirm at a glance whether the AI Tutor is dormant or active.
     ///
     /// <para><strong>WI-C2 graceful degrade:</strong> absent provider keys → AI gateway
@@ -37,10 +43,18 @@ public static class AiModule
     /// <para><strong>Secret rule:</strong> key values are NEVER logged — only presence or
     /// absence is logged.</para>
     /// </summary>
-    public static Task InitializeAsync(IServiceProvider serviceProvider)
+    public static async Task InitializeAsync(IServiceProvider serviceProvider)
     {
+        // P3-15 BE-10: apply pending Ai migrations first (idempotent). Mirrors LearningModule.InitializeAsync.
+        await serviceProvider.GetRequiredService<AiDbContext>().Database.MigrateAsync();
+
         var logger        = serviceProvider.GetRequiredService<ILoggerManager>();
         var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+
+        // P3-15 BE-6c: schedule the offline batch jobs ONLY when Ai:Batch:Enabled and the cron is non-empty (else removed).
+        var recurringJobs = serviceProvider.GetService<IRecurringJobManager>();
+        if (recurringJobs is not null)
+            AiBatchJobScheduling.Apply(recurringJobs, serviceProvider.GetRequiredService<IOptions<AiBatchOptions>>().Value, logger);
 
         var claudeKey  = configuration["Ai:Providers:Claude:ApiKey"];
         var openAiKey  = configuration["Ai:Providers:OpenAi:ApiKey"];
@@ -73,7 +87,5 @@ public static class AiModule
                 $"WI-C2 AiModule: AiHelper:ContextProvider='{contextKey}' (absent or non-Rag) — " +
                 "EmptyLearningContextProvider is active (always redirects). " +
                 "Set AiHelper:ContextProvider=Rag after provisioning TEI + re-embed to activate live grounding.");
-
-        return Task.CompletedTask;
     }
 }

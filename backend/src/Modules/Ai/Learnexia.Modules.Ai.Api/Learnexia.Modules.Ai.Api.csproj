@@ -7,6 +7,10 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <!-- P3-15: IRecurringJobManager for the Ai batch recurring jobs (version pinned centrally; no CPM edit). -->
+    <PackageReference Include="Hangfire.Core" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Learnexia.Modules.Ai.Application\Learnexia.Modules.Ai.Application.csproj" />
     <ProjectReference Include="..\Learnexia.Modules.Ai.Infrastructure\Learnexia.Modules.Ai.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\Shared\Learnexia.Shared.Kernel\Learnexia.Shared.Kernel.csproj" />

@@ -254,6 +254,7 @@ public sealed class P8_04_ChangeLearningLanguage_Tests : IAsyncLifetime
             CorrectAnswer = correctAnswer,
             Difficulty    = DifficultyLevel.Easy,
             GeneratedBy   = GeneratedBy.Curated,
+            LifecycleState = LifecycleState.Published,   // P3-15 L-5: only Published questions are answerable
         });
 
         await db.SaveChangesAsync(LearningSeeder.SystemUserId);

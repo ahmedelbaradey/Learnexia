@@ -387,4 +387,115 @@ public sealed class SafetyLayerTests
         result.Content.Should().Be(SharedResourcesKey.AiServiceUnavailable,
             "gateway fallback key must be returned as content");
     }
+
+    // ── P3-15 ScreenAsync (screen-only, batch callers) ─────────────────────────
+
+    private static (Mock<IToxicityCheck> tox, Mock<IAgeAppropriatenessCheck> age, Mock<IHallucinationCheck> hal,
+        Mock<IAiSafetyEventStore> store, Mock<IAiGateway> gw, SafetyLayer sut) BuildScreenSut(
+            CheckVerdict toxicity, CheckVerdict age, CheckVerdict hallucination)
+    {
+        var gw = new Mock<IAiGateway>();
+        var tox = new Mock<IToxicityCheck>();
+        var ageMock = new Mock<IAgeAppropriatenessCheck>();
+        var hal = new Mock<IHallucinationCheck>();
+        var store = new Mock<IAiSafetyEventStore>();
+        store.Setup(s => s.AppendAsync(It.IsAny<SafetyEvent>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        tox.Setup(t => t.CheckAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(toxicity);
+        ageMock.Setup(a => a.CheckAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(age);
+        hal.Setup(h => h.CheckAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(hallucination);
+        hal.Setup(h => h.CheckAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<CurriculumChunk>?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(hallucination);
+
+        return (tox, ageMock, hal, store, gw, CreateSut(gw, tox, ageMock, hal, store));
+    }
+
+    [Fact(DisplayName = "P315-SC-01 ScreenAsync: all checks pass → Allowed, content unchanged, Confidence set, no gateway call")]
+    public async Task ScreenAsync_Pass_ReturnsAllowed_WithConfidence_NoGatewayCall()
+    {
+        var (_, _, _, store, gw, sut) = BuildScreenSut(CheckVerdict.Pass(), CheckVerdict.Pass(), CheckVerdict.Pass());
+
+        var result = await sut.ScreenAsync("safe content", TutorLanguage.En, AiTaskKind.Explain, null);
+
+        result.Allowed.Should().BeTrue();
+        result.Verdict.Should().Be(SafetyVerdict.Allowed);
+        result.Content.Should().Be("safe content");
+        result.Confidence.Should().Be(0.90m);
+        gw.Verify(g => g.CompleteAsync(It.IsAny<AiRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        store.Verify(s => s.AppendAsync(It.IsAny<SafetyEvent>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact(DisplayName = "P315-SC-02 ScreenAsync: Block verdict → Blocked, fallback content, SafetyEvent written, no Confidence")]
+    public async Task ScreenAsync_Block_ReturnsBlocked_AndPersistsEvent()
+    {
+        var (_, _, _, store, _, sut) = BuildScreenSut(
+            CheckVerdict.Block(ReasonCodes.ToxicityHigh, 0.97), CheckVerdict.Pass(), CheckVerdict.Pass());
+
+        var result = await sut.ScreenAsync("bad content", TutorLanguage.Ar, AiTaskKind.QuestionGeneration, null);
+
+        result.Allowed.Should().BeFalse();
+        result.Verdict.Should().Be(SafetyVerdict.Blocked);
+        result.Content.Should().Be(SharedResourcesKey.AiContentBlocked);
+        result.Confidence.Should().BeNull();
+        store.Verify(s => s.AppendAsync(
+            It.Is<SafetyEvent>(e => e.ReasonCodes.Contains(ReasonCodes.ToxicityHigh) && e.TaskKind == nameof(AiTaskKind.QuestionGeneration)),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact(DisplayName = "P315-SC-03 ScreenAsync: NeedsRegeneration → rejected as Blocked (no regeneration for batch)")]
+    public async Task ScreenAsync_NeedsRegeneration_IsRejected_NoRegen()
+    {
+        var (_, _, hal, store, gw, sut) = BuildScreenSut(
+            CheckVerdict.Pass(), CheckVerdict.Pass(), CheckVerdict.NeedsRegen(ReasonCodes.HallucinationUncertainty));
+
+        var result = await sut.ScreenAsync("uncertain content", TutorLanguage.En, AiTaskKind.Explain, null);
+
+        result.Allowed.Should().BeFalse();
+        result.Verdict.Should().Be(SafetyVerdict.Blocked);
+        result.Confidence.Should().BeNull();
+        gw.Verify(g => g.CompleteAsync(It.IsAny<AiRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        hal.Verify(h => h.CheckAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        store.Verify(s => s.AppendAsync(It.IsAny<SafetyEvent>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact(DisplayName = "P315-SC-04 ScreenAsync: a check throws → Blocked (fail-closed)")]
+    public async Task ScreenAsync_CheckThrows_ReturnsBlocked()
+    {
+        var (tox, _, _, _, _, sut) = BuildScreenSut(CheckVerdict.Pass(), CheckVerdict.Pass(), CheckVerdict.Pass());
+        tox.Setup(t => t.CheckAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("boom"));
+
+        var result = await sut.ScreenAsync("content", TutorLanguage.En, AiTaskKind.Explain, null);
+
+        result.Allowed.Should().BeFalse();
+        result.Verdict.Should().Be(SafetyVerdict.Blocked);
+    }
+
+    [Fact(DisplayName = "P315-SC-05 ScreenAsync: event store throws on block → Blocked, never throws")]
+    public async Task ScreenAsync_StoreThrows_ReturnsBlocked()
+    {
+        var (_, _, _, store, _, sut) = BuildScreenSut(
+            CheckVerdict.Block(ReasonCodes.ToxicityHigh, 0.9), CheckVerdict.Pass(), CheckVerdict.Pass());
+        store.Setup(s => s.AppendAsync(It.IsAny<SafetyEvent>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("db down"));
+
+        var result = await sut.ScreenAsync("content", TutorLanguage.En, AiTaskKind.Explain, null);
+
+        result.Allowed.Should().BeFalse();
+    }
+
+    [Fact(DisplayName = "P315-SC-06 ScreenAsync: grounding chunks route to the grounded hallucination overload; blank content is rejected")]
+    public async Task ScreenAsync_Grounding_UsesGroundedOverload_AndBlankIsRejected()
+    {
+        var (_, _, hal, _, _, sut) = BuildScreenSut(CheckVerdict.Pass(), CheckVerdict.Pass(), CheckVerdict.Pass());
+
+        var ok = await sut.ScreenAsync("content", TutorLanguage.En, AiTaskKind.Explain,
+            [new CurriculumContextChunk("c1", "text")]);
+        var blank = await sut.ScreenAsync("   ", TutorLanguage.En, AiTaskKind.Explain, null);
+
+        ok.Allowed.Should().BeTrue();
+        hal.Verify(h => h.CheckAsync(It.IsAny<string>(), It.IsAny<string>(),
+            It.Is<IReadOnlyList<CurriculumChunk>?>(c => c != null && c.Count == 1), It.IsAny<CancellationToken>()), Times.Once);
+        blank.Allowed.Should().BeFalse();
+    }
 }

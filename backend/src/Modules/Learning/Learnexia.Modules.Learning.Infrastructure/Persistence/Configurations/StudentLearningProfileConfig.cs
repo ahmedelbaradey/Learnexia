@@ -63,6 +63,21 @@ public class StudentLearningProfileConfig : IEntityTypeConfiguration<StudentLear
             .IsRequired(false)
             .HasColumnType("jsonb");
 
+        // PersistenceSignal (P3-13a) — nullable jsonb; null = no data yet.
+        builder.Property(x => x.PersistenceSignal)
+            .IsRequired(false)
+            .HasColumnType("jsonb");
+
+        // MasteryTrajectory (P3-13a) — nullable jsonb; null = no data yet.
+        builder.Property(x => x.MasteryTrajectory)
+            .IsRequired(false)
+            .HasColumnType("jsonb");
+
+        // TimeOfDaySignal (P3-13a) — nullable jsonb; null = no data yet.
+        builder.Property(x => x.TimeOfDaySignal)
+            .IsRequired(false)
+            .HasColumnType("jsonb");
+
         // PreferredExplanationStyle stored as int.
         // EF column default 0 → ExplanationStyle.Standard (safe cold-start value).
         builder.Property(x => x.PreferredExplanationStyle)

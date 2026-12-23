@@ -218,6 +218,7 @@ public sealed class P2_04_LearningPath_Tests : IAsyncLifetime
             CorrectAnswer = "\"True\"",
             Difficulty    = DifficultyLevel.Easy,
             GeneratedBy   = GeneratedBy.Curated,
+            LifecycleState = LifecycleState.Published,   // P3-15 L-5: only Published questions are answerable
             CreatedAt     = now,
             CreatedBy     = 0,
         };
@@ -283,6 +284,7 @@ public sealed class P2_04_LearningPath_Tests : IAsyncLifetime
                 CorrectAnswer = "\"True\"",
                 Difficulty    = DifficultyLevel.Easy,
                 GeneratedBy   = GeneratedBy.Curated,
+                LifecycleState = LifecycleState.Published,   // P3-15 L-5: only Published questions are answerable
                 CreatedAt     = now,
                 CreatedBy     = 0,
             };

@@ -48,4 +48,11 @@ public record StudentSignals(
     IReadOnlyList<(int MinuteBucket, double Accuracy)> SessionAccuracyBuckets,
     double OverallAccuracy,
     int TotalAnswers,
-    IReadOnlyList<(QuestionType Type, int HintCount, int Total)> HintAnswerCountByType);
+    IReadOnlyList<(QuestionType Type, int HintCount, int Total)> HintAnswerCountByType)
+{
+    /// <summary>P3-13a: per (attempt, skill) correct/total points, with UTC attempt start. Answers with no skill are excluded.</summary>
+    public IReadOnlyList<SkillAttemptPoint> SkillAttemptPoints { get; init; } = Array.Empty<SkillAttemptPoint>();
+
+    /// <summary>P3-13a: answers aggregated by local hour (0..23) in the configured zone (all answers).</summary>
+    public IReadOnlyList<HourBucket> AnswersByLocalHour { get; init; } = Array.Empty<HourBucket>();
+}

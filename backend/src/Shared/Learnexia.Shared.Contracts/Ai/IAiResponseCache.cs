@@ -44,6 +44,34 @@ public interface IAiResponseCache
     /// before writing.</para>
     /// </summary>
     Task WriteAsync(AiCacheWriteEntry entry, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// P3-15: insert-if-absent write used by the offline pre-warm job. Inserts a new row only when NO row
+    /// (approved, pending, rejected or invalidated) already exists for the key. NEVER overwrites an existing
+    /// row and NEVER clears <c>InvalidatedAt</c>. Applies the same R5 <c>ReviewStatus</c> gate and the
+    /// <c>autoApproveEnabled</c> kill-switch as <see cref="WriteAsync"/>; Redis is populated only for Approved rows.
+    /// Never throws for infrastructure errors (caller cancellation is rethrown); any failure is reported as <see cref="AiCacheInsertResult.Failed"/>.
+    /// </summary>
+    Task<AiCacheInsertResult> TryInsertIfAbsentAsync(AiCacheWriteEntry entry, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// P3-15: bulk lookup of which of <paramref name="cacheKeys"/> already have a row (any status, including
+    /// invalidated). Used to avoid paying for generations that already exist. Fail-soft: on error returns an empty set.
+    /// </summary>
+    Task<IReadOnlySet<string>> GetExistingKeysAsync(IReadOnlyCollection<string> cacheKeys, CancellationToken cancellationToken);
+}
+
+/// <summary>Outcome of <see cref="IAiResponseCache.TryInsertIfAbsentAsync"/>.</summary>
+public enum AiCacheInsertResult
+{
+    /// <summary>A new row was written.</summary>
+    Inserted,
+
+    /// <summary>A row for the key already existed (or a concurrent writer won); nothing was changed.</summary>
+    Skipped,
+
+    /// <summary>The write could not be completed (infrastructure error).</summary>
+    Failed,
 }
 
 /// <summary>

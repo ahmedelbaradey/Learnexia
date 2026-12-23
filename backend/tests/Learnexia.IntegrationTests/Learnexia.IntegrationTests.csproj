@@ -25,4 +25,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Host\Learnexia.Host\Learnexia.Host.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- P3-15: share the test-only deterministic fake IAiBatchGateway with the Ai unit tests (one source file, two suites). -->
+    <Compile Include="..\Modules.Ai.UnitTests\Fakes\DeterministicFakeAiBatchGateway.cs" Link="Fakes\DeterministicFakeAiBatchGateway.cs" />
+  </ItemGroup>
 </Project>

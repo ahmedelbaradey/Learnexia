@@ -275,6 +275,47 @@ public sealed class P7_09_Moderation_Tests : IAsyncLifetime
     }
 
     // =========================================================================
+    // P3-15 BE-5c: AiQuestionDraftedIntegrationEvent → AiGeneratedQuestion item
+    // =========================================================================
+
+    [Fact(DisplayName = "P3-15-BE-5c: AiQuestionDrafted creates exactly one AiGeneratedQuestion item; duplicate creates none; approve is triage-only")]
+    public async Task AiQuestionDrafted_CreatesOneItem_DuplicateIgnored_ApproveOnlyFlipsStatus()
+    {
+        var sourceEventId = Guid.NewGuid();
+        var questionId = 424242;
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var scope = _factory.Services.CreateScope();
+            var publisher = scope.ServiceProvider.GetRequiredService<IPublisher>();
+            await publisher.Publish(new AiQuestionDraftedIntegrationEvent(
+                EventId: Guid.NewGuid(), SourceEventId: sourceEventId, QuestionId: questionId,
+                SkillId: 7, GradeId: 3, Language: "ar", GeneratedAtUtc: DateTime.UtcNow));
+        }
+
+        await Task.Delay(500);
+
+        int id;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModerationDbContext>();
+            var rows = await db.ModerationItems.Where(m => m.SourceEventId == sourceEventId).ToListAsync();
+            rows.Should().HaveCount(1, "duplicate event must not create a second item");
+            rows[0].Source.Should().Be(Learnexia.Modules.Moderation.Domain.Enums.ModerationSource.AiGeneratedQuestion);
+            rows[0].ContentReference.Should().Be(questionId.ToString());
+            rows[0].SafetyVerdict.Should().NotContain("text");
+            id = rows[0].Id;
+        }
+
+        // Approve (Decision=1) only flips the moderation status; no Learning publish path exists.
+        var (resp, _, body) = await SendAsync(HttpMethod.Post,
+            $"api/Admin/Moderation/{id}/Review",
+            new { Decision = 1, Reason = (string?)null },
+            bearer: _adminToken);
+        resp.StatusCode.Should().Be(HttpStatusCode.OK, "body: {0}", body);
+    }
+
+    // =========================================================================
     // BE-TC-VERDICT: SafetyVerdict must NOT be double-escaped
     // =========================================================================
 
