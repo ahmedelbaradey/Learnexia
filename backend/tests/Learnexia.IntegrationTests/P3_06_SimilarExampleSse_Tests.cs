@@ -8,6 +8,7 @@ using Learnexia.Shared.Contracts.Ai;
 using Learnexia.Shared.Contracts.AiTutor;
 using Learnexia.Shared.Contracts.Learning;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -58,12 +59,15 @@ public sealed class SimilarExampleSseTestFactory : WebApplicationFactory<Program
     private readonly StubSafetyLayer _safetyStub;
     private readonly StubContextProvider _contextStub;
     private readonly string _postgresConnectionString;
+    private readonly IDistributedCache? _sharedSessionCache;
 
     public SimilarExampleSseTestFactory(
         string postgresConnectionString,
         StubSafetyLayer safetyStub,
-        StubContextProvider contextStub)
+        StubContextProvider contextStub,
+        IDistributedCache? sharedSessionCache = null)
     {
+        _sharedSessionCache       = sharedSessionCache;
         _postgresConnectionString = postgresConnectionString;
         _safetyStub               = safetyStub;
         _contextStub              = contextStub;
@@ -76,6 +80,14 @@ public sealed class SimilarExampleSseTestFactory : WebApplicationFactory<Program
 
         builder.ConfigureServices(services =>
         {
+            // Share the session store with the factory that minted the JWTs (P6-07 per-request
+            // session check); otherwise every request returns 401.
+            if (_sharedSessionCache is not null)
+            {
+                services.RemoveAll<IDistributedCache>();
+                services.AddSingleton(_sharedSessionCache);
+            }
+
             // ----------------------------------------------------------------
             // Redirect all module DbContexts to the Testcontainers Postgres DB.
             // Without this, module DbContexts would point at production localhost.
@@ -86,6 +98,11 @@ public sealed class SimilarExampleSseTestFactory : WebApplicationFactory<Program
             ReplaceDbContext<ParentDbContext>(services, _postgresConnectionString, "parent");
             ReplaceDbContext<GamificationDbContext>(services, _postgresConnectionString, "gamification");
             ReplaceDbContext<ModerationDbContext>(services, _postgresConnectionString, "moderation");
+
+            // Disable the AI response cache for these per-test hosts: the shared DB would otherwise serve
+            // one test's approved delivery as a cache HIT to the next, bypassing the stubbed safety layer.
+            services.RemoveAll<IAiResponseCache>();
+            services.AddScoped<IAiResponseCache, SseNoOpAiResponseCache>();
 
             // Swap ISafetyLayer with the configurable stub.
             services.RemoveAll<ISafetyLayer>();
@@ -281,7 +298,9 @@ public sealed class P3_06_SimilarExampleSse_Tests : IAsyncLifetime
         ((int)addResp.StatusCode).Should().BeOneOf(new[] { 200, 201 },
             $"Add-Child must succeed; body: {addBody}");
 
-        return await SignInAndGetTokenAsync(_setupClient, childEmail, ValidChildPassword);
+        var jwt = await SignInAndGetTokenAsync(_setupClient, childEmail, ValidChildPassword);
+        await SseTestSupport.SeedEnergyForJwtAsync(_sharedFactory, jwt);
+        return jwt;
     }
 
     /// <summary>Registers only a Parent and returns the Parent JWT (role = Parent, not Student).</summary>
@@ -307,7 +326,8 @@ public sealed class P3_06_SimilarExampleSse_Tests : IAsyncLifetime
 
     /// <summary>Builds a fresh SimilarExampleSseTestFactory using the shared Postgres container.</summary>
     private SimilarExampleSseTestFactory BuildFactory(StubSafetyLayer safety, StubContextProvider context)
-        => new SimilarExampleSseTestFactory(GetSharedConnectionString(), safety, context);
+        => new SimilarExampleSseTestFactory(GetSharedConnectionString(), safety, context,
+            SseTestSupport.SharedSessionCache(_sharedFactory));
 
     /// <summary>
     /// Parses the raw SSE body into a list of (eventName, data) pairs.

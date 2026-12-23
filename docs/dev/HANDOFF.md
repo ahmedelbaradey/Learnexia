@@ -1,3 +1,11 @@
+## AI SSE integration tests fixed (test-only) — 2026-12-23 (`fix/ai-sse-test-sessions`)
+
+`P3_04_ExplainSse`, `P3_05_HintSse`, `P3_06_SimilarExampleSse` and `P10_W2` ENERGY-2A had been failing on `main` (mostly 401s) since later stories landed. There was **no production bug**: three test-setup causes, all fixed in `backend/tests/Learnexia.IntegrationTests/SseTestSupport.cs`:
+1. **401s (since P6-07):** JWT validation checks the session in `IDistributedCache`, which is in-memory per host under Testing. These suites sign in on the shared factory and call a *separate* per-test host. **Gotcha for any new multi-factory test:** pass the shared factory's session store (`SseTestSupport.SharedSessionCache(...)` or `ShareSessionsOnly(...)`), or sign in on the same host you call.
+2. **`AiInsufficientEnergy` (since P10 charge-on-delivery):** fresh students have no energy. `SeedEnergyForJwtAsync` seeds 500.
+3. **Cross-test AI cache HITs:** approved answers in the shared Postgres cache bypassed the stubbed safety layer in later tests. Per-test SSE hosts use a no-op `IAiResponseCache`.
+
+**Still unreliable in a full local run (not caused by this, not fixed):** MinIO image pull (`P1_12_BE4_AvatarUpload`), Docker named-pipe timeouts (`P6_06_BackendSecurity`), `Npgsql "RowDescription while expecting ReadyForQuery"` in P10 BE-TC-31/32, and a Hangfire/EventLog test-host crash on long runs. Matters for EC-11 (restore CI).
 ## P3-13a behavioral profile depth (persistence / mastery trajectory / time-of-day) — 2026-12-23 (`feat/P3-13a-profile-depth`)
 
 Three new deterministic dimensions on `DerivedProfile` (`Persistence?`, `MasteryTrajectories` list, `TimeOfDay?`), computed by private static methods in the one `StudentProfileEngine`. Persisted in 3 nullable jsonb columns on `learning.StudentLearningProfiles` (`PersistenceSignal`, `MasteryTrajectory`, `TimeOfDaySignal`; migration `P3_13a_AddProfileDepthSignals`). Null/empty on cold start or below min-samples. **API unchanged**: `GET /api/Learning/Profile` still returns exactly 5 keys; nothing consumes the new values yet (RecommendationEngine / Lexi opt-in = separate stories). Child behavioral data: never log, return, or publish the values.

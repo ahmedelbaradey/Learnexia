@@ -641,7 +641,8 @@ public sealed class P10_W2_EnergyEconomy_E2E_Tests : IAsyncLifetime
         // It shares the same Postgres (same AiRuntimeFixture) so the child's CreditAccount is visible.
         using var factory = new CacheCountingAiTestFactory(
             _fixture.PostgresConnectionString,
-            _fixture.RedisConnectionString);
+            _fixture.RedisConnectionString,
+            sharedSessionCache: billingFactory.Services.GetRequiredService<Microsoft.Extensions.Caching.Distributed.IDistributedCache>());
         factory.FakeGateway.Reset();
         factory.FakeGateway.ResponseContent = "الكسر جزء من الكل — مع ذاكرة التخزين.";
         var client = factory.CreateClient();

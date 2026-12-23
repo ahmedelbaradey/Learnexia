@@ -26,6 +26,7 @@ using Learnexia.Shared.Contracts.AiTutor;
 using Learnexia.Shared.Contracts.Learning;
 using MediatR;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -1929,14 +1930,17 @@ public sealed class CacheCountingAiTestFactory : WebApplicationFactory<Program>
     private readonly string _pgConn;
     private readonly string _redisConn;
     private readonly bool   _autoApproveEnabled;
+    private readonly IDistributedCache? _sharedSessionCache;
 
     public readonly FakeCountingGateway FakeGateway = new();
 
     public CacheCountingAiTestFactory(
         string pgConn,
         string redisConn,
-        bool autoApproveEnabled = true)
+        bool autoApproveEnabled = true,
+        IDistributedCache? sharedSessionCache = null)
     {
+        _sharedSessionCache = sharedSessionCache;
         AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
         _pgConn             = pgConn;
         _redisConn          = redisConn;
@@ -1963,6 +1967,10 @@ public sealed class CacheCountingAiTestFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             AiRuntimeTestFactory.ReplaceDbContexts(services, _pgConn);
+
+            // P6-07: JWTs minted on another host -> share session keys only (keep this host's real AI cache).
+            if (_sharedSessionCache is not null)
+                SseTestSupport.ShareSessionsOnly(services, _sharedSessionCache);
 
             // IAiResponseCache is NOT replaced — the REAL AiResponseCacheRepository (Postgres + Redis)
             // is used. DEFECT-3 fix (fresh IServiceScopeFactory scope in handler) ensures writes persist

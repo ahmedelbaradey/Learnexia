@@ -9,6 +9,7 @@ using Learnexia.Shared.Contracts.AiTutor;
 using Learnexia.Shared.Contracts.Learning;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -47,13 +48,16 @@ public sealed class SseTestFactory : WebApplicationFactory<Program>
     private readonly StubSafetyLayer _safetyStub;
     private readonly StubContextProvider _contextStub;
     private readonly string _postgresConnectionString;
+    private readonly IDistributedCache? _sharedSessionCache;
 
     public SseTestFactory(
         string postgresConnectionString,
         StubSafetyLayer safetyStub,
-        StubContextProvider contextStub)
+        StubContextProvider contextStub,
+        IDistributedCache? sharedSessionCache = null)
     {
         _postgresConnectionString = postgresConnectionString;
+        _sharedSessionCache = sharedSessionCache;
         _safetyStub = safetyStub;
         _contextStub = contextStub;
     }
@@ -65,6 +69,19 @@ public sealed class SseTestFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
+            // Share the session store with the factory that minted the JWTs. Without this, the
+            // P6-07 per-request session check finds no session and every request returns 401.
+            if (_sharedSessionCache is not null)
+            {
+                services.RemoveAll<IDistributedCache>();
+                services.AddSingleton(_sharedSessionCache);
+            }
+
+            // Disable the AI response cache for these per-test hosts: the shared DB would otherwise serve
+            // one test's approved delivery as a cache HIT to the next, bypassing the stubbed safety layer.
+            services.RemoveAll<IAiResponseCache>();
+            services.AddScoped<IAiResponseCache, SseNoOpAiResponseCache>();
+
             // Replace ISafetyLayer with the configurable stub.
             services.RemoveAll<ISafetyLayer>();
             services.AddScoped<ISafetyLayer>(_ => _safetyStub);
@@ -337,7 +354,9 @@ public sealed class P3_04_ExplainSse_Tests : IAsyncLifetime
         ((int)addResp.StatusCode).Should().BeOneOf(new[] { 200, 201 },
             $"Add-Child must succeed; body: {addBody}");
 
-        return await SignInAndGetTokenAsync(_setupClient, childEmail, ValidChildPassword);
+        var jwt = await SignInAndGetTokenAsync(_setupClient, childEmail, ValidChildPassword);
+        await SseTestSupport.SeedEnergyForJwtAsync(_sharedFactory, jwt);
+        return jwt;
     }
 
     /// <summary>
@@ -355,7 +374,13 @@ public sealed class P3_04_ExplainSse_Tests : IAsyncLifetime
     /// Builds a fresh SseTestFactory using the shared Postgres container.
     /// </summary>
     private SseTestFactory BuildSseFactory(StubSafetyLayer safety, StubContextProvider context)
-        => new SseTestFactory(GetSharedConnectionString(), safety, context);
+        => new SseTestFactory(
+            GetSharedConnectionString(),
+            safety,
+            context,
+            // P6-07: sessions live in IDistributedCache (in-memory under Testing). Tokens are minted
+            // through the shared factory, so the SSE host must see the same session store.
+            SseTestSupport.SharedSessionCache(_sharedFactory));
 
     /// <summary>
     /// Parses the raw SSE body into a list of (eventName, data) pairs.
