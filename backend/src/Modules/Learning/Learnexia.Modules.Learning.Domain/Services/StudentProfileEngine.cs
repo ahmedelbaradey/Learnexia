@@ -3,14 +3,15 @@ using Learnexia.Modules.Learning.Domain.Enums;
 namespace Learnexia.Modules.Learning.Domain.Services;
 
 /// <summary>
-/// Pure static domain service for deriving the four AC1 behavioral attributes from pre-fetched
-/// learning signals (P3-13).
+/// Pure static domain service for deriving the four AC1 behavioral attributes (P3-13) plus the
+/// three P3-13a depth dimensions (persistence, mastery trajectory, time-of-day) from pre-fetched
+/// learning signals.
 ///
 /// CONTRACT:
 /// - Pure static — no database, no DI, no side effects. The caller (StudentProfileService)
 ///   pre-fetches all signals into <see cref="StudentSignals"/> and resolves options from DI
 ///   before calling <see cref="Derive"/>.
-/// - ONE plain static class with FOUR private derivation methods (plan rule 8 — highest risk
+/// - ONE plain static class with SEVEN private derivation methods (4 + 3 for P3-13a) (plan rule 8 — highest risk
 ///   in the cluster). No Strategy / Visitor / Pipeline / State patterns. Each derivation is a
 ///   private method called sequentially from Derive.
 /// - Thread-safe: no shared mutable state.
@@ -49,7 +50,12 @@ public static class StudentProfileEngine
                 RecurringErrorSkillIds:   Array.Empty<int>(),
                 AttentionSpanMinutes:     null,
                 PreferredExplanationStyle: ExplanationStyle.Standard,
-                DataPointCount:           0);
+                DataPointCount:           0)
+            {
+                Persistence         = null,
+                MasteryTrajectories = Array.Empty<SkillTrajectory>(),
+                TimeOfDay           = null,
+            };
         }
 
         // ── Four derivations (sequential — order matters for ExplanationStyle which uses affinity) ──
@@ -57,17 +63,236 @@ public static class StudentProfileEngine
         var errorClusters = DeriveRecurringErrorClusters(signals, options);
         var attentionSpan = DeriveAttentionSpan(signals, options);
         var style         = DeriveExplanationStyle(signals, affinity, options);
+        // P3-13a depth dimensions (independent of the four above).
+        var persistence   = DerivePersistence(signals, options);
+        var trajectories  = DeriveMasteryTrajectories(signals, options);
+        var timeOfDay     = DeriveTimeOfDay(signals, options);
 
         return new DerivedProfile(
             QuestionTypeAffinity:     affinity,
             RecurringErrorSkillIds:   errorClusters,
             AttentionSpanMinutes:     attentionSpan,
             PreferredExplanationStyle: style,
-            DataPointCount:           signals.TotalAnswers);
+            DataPointCount:           signals.TotalAnswers)
+        {
+            Persistence         = persistence,
+            MasteryTrajectories = trajectories,
+            TimeOfDay           = timeOfDay,
+        };
     }
 
     // ─────────────────────────────────────────────────────────────────────────────────────────────
-    // PRIVATE DERIVATION METHODS — four separate derivations, one plain method each.
+    // P3-13a DEPTH DERIVATIONS — pure, deterministic, 4-dp rounded, null/empty below min-samples.
+    // ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    private const double DefaultRetryWeight = 0.6;
+    private const double DefaultHintWeight  = 0.4;
+
+    /// <summary>
+    /// D6 Persistence (grit proxy).
+    /// A "wrong episode" is an (attempt A, skill S) point with at least one wrong answer. Looking at
+    /// the student's attempts after A (ordered by start time, then id; only attempts that have at
+    /// least one skill-tagged answer are visible to the engine), the episode is:
+    /// retried if S appears in the first <c>RetryLookaheadAttempts</c> later attempts; not retried if
+    /// that many later attempts exist and none touches S; pending (excluded) otherwise.
+    /// RetryAfterWrongRate = retried / (retried + notRetried); HintRate = sum(hints) / TotalAnswers.
+    /// Score = clamp01(wRetry * RetryAfterWrongRate + wHint * (1 - HintRate)); weights &lt;= 0 fall back
+    /// to 0.6/0.4 and are normalised to sum 1. Band: Low &lt; PersistenceLowBand, High &gt;= PersistenceHighBand.
+    /// Null when resolved episodes &lt; MinResolvedWrongEpisodes.
+    /// </summary>
+    private static PersistenceSignal? DerivePersistence(StudentSignals signals, StudentProfileOptions options)
+    {
+        var points = signals.SkillAttemptPoints;
+        if (points.Count == 0)
+            return null;
+
+        var lookahead = Math.Max(1, options.RetryLookaheadAttempts);
+
+        var attemptOrder = points
+            .GroupBy(p => p.AttemptId)
+            .Select(g => (AttemptId: g.Key, StartedAtUtc: g.Min(p => p.StartedAtUtc)))
+            .OrderBy(a => a.StartedAtUtc)
+            .ThenBy(a => a.AttemptId)
+            .Select(a => a.AttemptId)
+            .ToList();
+        var indexByAttempt = new Dictionary<int, int>();
+        for (var i = 0; i < attemptOrder.Count; i++)
+            indexByAttempt[attemptOrder[i]] = i;
+
+        var skillsByAttempt = points
+            .GroupBy(p => p.AttemptId)
+            .ToDictionary(g => g.Key, g => g.Select(p => p.SkillId).ToHashSet());
+
+        var retried = 0;
+        var notRetried = 0;
+        foreach (var point in points.Where(p => p.Total - p.Correct >= 1))
+        {
+            var idx = indexByAttempt[point.AttemptId];
+            var cameBack = false;
+            var examined = 0;
+            for (var j = idx + 1; j < attemptOrder.Count && examined < lookahead; j++, examined++)
+            {
+                if (skillsByAttempt[attemptOrder[j]].Contains(point.SkillId))
+                {
+                    cameBack = true;
+                    break;
+                }
+            }
+
+            if (cameBack) retried++;
+            else if (examined >= lookahead) notRetried++;
+            // else pending → excluded
+        }
+
+        var resolved = retried + notRetried;
+        if (resolved == 0 || resolved < options.MinResolvedWrongEpisodes)
+            return null;
+
+        var retryRate = (double)retried / resolved;
+        var totalHints = signals.HintAnswerCountByType.Sum(h => h.HintCount);
+        var hintRate = signals.TotalAnswers <= 0
+            ? 0.0
+            : Math.Clamp((double)totalHints / signals.TotalAnswers, 0.0, 1.0);
+
+        var wRetry = options.PersistenceRetryWeight;
+        var wHint  = options.PersistenceHintWeight;
+        if (!(wRetry > 0) || !(wHint > 0) || double.IsInfinity(wRetry) || double.IsInfinity(wHint))
+        {
+            wRetry = DefaultRetryWeight;
+            wHint  = DefaultHintWeight;
+        }
+        var sum = wRetry + wHint;
+        wRetry /= sum;
+        wHint  /= sum;
+
+        var score = Math.Clamp(wRetry * retryRate + wHint * (1.0 - hintRate), 0.0, 1.0);
+        var band = score < options.PersistenceLowBand ? PersistenceBand.Low
+                 : score >= options.PersistenceHighBand ? PersistenceBand.High
+                 : PersistenceBand.Medium;
+
+        return new PersistenceSignal(
+            Score:                 Math.Round(score, 4),
+            Band:                  band,
+            RetryAfterWrongRate:   Math.Round(retryRate, 4),
+            HintRate:              Math.Round(hintRate, 4),
+            ResolvedWrongEpisodes: resolved);
+    }
+
+    /// <summary>
+    /// D7 Mastery trajectory per skill. Points with at least <c>MinAnswersPerTrajectoryPoint</c>
+    /// answers, ordered by (StartedAtUtc, AttemptId), last <c>TrajectoryWindowAttempts</c> kept;
+    /// y = Correct/Total, x = 0..n-1; slope = OLS, clamped to [-1,1]. Improving at slope &gt;= flat band,
+    /// Declining at slope &lt;= -flat band, else Steady. Skills need at least <c>MinTrajectoryPoints</c>
+    /// points (never fewer than 2). Result capped at <c>MaxTrajectorySkills</c>, most recently practiced
+    /// first, then SkillId ascending.
+    ///
+    /// CAVEAT (adaptive-difficulty confound): adaptivity (P3-08/P3-11) holds accuracy inside a band, so a
+    /// raw slope can read Steady while ability rises. Downstream consumers must not interpret Steady as
+    /// "not learning". A difficulty-adjusted version is future work.
+    /// </summary>
+    private static IReadOnlyList<SkillTrajectory> DeriveMasteryTrajectories(StudentSignals signals, StudentProfileOptions options)
+    {
+        if (signals.SkillAttemptPoints.Count == 0)
+            return Array.Empty<SkillTrajectory>();
+
+        var window = Math.Max(2, options.TrajectoryWindowAttempts);
+        var minPoints = Math.Max(2, options.MinTrajectoryPoints);
+        var maxSkills = Math.Max(0, options.MaxTrajectorySkills);
+        var result = new List<(SkillTrajectory Trajectory, DateTime LastStartedAtUtc)>();
+
+        foreach (var skill in signals.SkillAttemptPoints.GroupBy(p => p.SkillId))
+        {
+            var pts = skill
+                .Where(p => p.Total >= options.MinAnswersPerTrajectoryPoint && p.Total > 0)
+                .OrderBy(p => p.StartedAtUtc)
+                .ThenBy(p => p.AttemptId)
+                .TakeLast(window)
+                .ToList();
+            if (pts.Count < minPoints)
+                continue;
+
+            var n = pts.Count;
+            var ys = pts.Select(p => (double)p.Correct / p.Total).ToList();
+            var xMean = (n - 1) / 2.0;
+            var yMean = ys.Average();
+            double num = 0, den = 0;
+            for (var i = 0; i < n; i++)
+            {
+                num += (i - xMean) * (ys[i] - yMean);
+                den += (i - xMean) * (i - xMean);
+            }
+            var slope = Math.Round(Math.Clamp(num / den, -1.0, 1.0), 4);
+            var direction = slope >= options.TrajectoryFlatBand ? TrajectoryDirection.Improving
+                          : slope <= -options.TrajectoryFlatBand ? TrajectoryDirection.Declining
+                          : TrajectoryDirection.Steady;
+
+            result.Add((new SkillTrajectory(
+                skill.Key, slope, direction, n, Math.Round(ys[0], 4), Math.Round(ys[n - 1], 4)),
+                pts[n - 1].StartedAtUtc));
+        }
+
+        return result
+            .OrderByDescending(r => r.LastStartedAtUtc)
+            .ThenBy(r => r.Trajectory.SkillId)
+            .Take(maxSkills)
+            .Select(r => r.Trajectory)
+            .ToList();
+    }
+
+    /// <summary>
+    /// D8 Time-of-day. Local hours map to fixed bands (Morning 05-11, Afternoon 12-16, Evening 17-20,
+    /// Night 21-04). A band qualifies with at least <c>MinAnswersPerTimeBand</c> answers.
+    /// MostActiveBand = qualifying band with most answers (tie → enum order). BestAccuracyBand needs
+    /// at least 2 qualifying bands and a lead of at least <c>TimeBandAccuracyMargin</c> over the
+    /// runner-up, else null. Null signal when no band qualifies. The engine sees hours only; zone
+    /// conversion happens in Infrastructure.
+    /// </summary>
+    private static TimeOfDaySignal? DeriveTimeOfDay(StudentSignals signals, StudentProfileOptions options)
+    {
+        if (signals.AnswersByLocalHour.Count == 0)
+            return null;
+
+        var bands = signals.AnswersByLocalHour
+            .Where(h => h.LocalHour is >= 0 and <= 23 && h.Total > 0)
+            .GroupBy(h => BandForHour(h.LocalHour))
+            .Select(g => (Band: g.Key, Correct: g.Sum(h => h.Correct), Total: g.Sum(h => h.Total)))
+            .Where(b => b.Total >= Math.Max(1, options.MinAnswersPerTimeBand))
+            .OrderBy(b => b.Band)
+            .ToList();
+        if (bands.Count == 0)
+            return null;
+
+        var accuracy = bands.ToDictionary(b => b.Band, b => Math.Round((double)b.Correct / b.Total, 4));
+        var mostActive = bands.OrderByDescending(b => b.Total).ThenBy(b => b.Band).First().Band;
+
+        TimeBand? best = null;
+        if (bands.Count >= 2)
+        {
+            var ranked = bands
+                .OrderByDescending(b => accuracy[b.Band])
+                .ThenBy(b => b.Band)
+                .ToList();
+            if (Math.Round(accuracy[ranked[0].Band] - accuracy[ranked[1].Band], 4) >= options.TimeBandAccuracyMargin)
+                best = ranked[0].Band;
+        }
+
+        return new TimeOfDaySignal(
+            MostActiveBand:   mostActive,
+            BestAccuracyBand: best,
+            AccuracyByBand:   accuracy.OrderBy(kv => kv.Key).ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
+            QualifyingBandCount: bands.Count);
+    }
+
+    private static TimeBand BandForHour(int hour) => hour switch
+    {
+        >= 5 and <= 11  => TimeBand.Morning,
+        >= 12 and <= 16 => TimeBand.Afternoon,
+        >= 17 and <= 20 => TimeBand.Evening,
+        _               => TimeBand.Night,
+    };
+
+    // ─────────────────────────────────────────────────────────────────────────────────────────────
+    // PRIVATE DERIVATION METHODS — seven separate derivations, one plain method each.
     // Do NOT refactor these into strategy classes, plugins, or registries without lead approval.
     // ─────────────────────────────────────────────────────────────────────────────────────────────
 

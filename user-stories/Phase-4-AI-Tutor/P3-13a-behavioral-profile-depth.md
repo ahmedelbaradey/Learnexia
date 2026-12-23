@@ -1,14 +1,14 @@
 # Behavioral profile depth — new derivations (grit / trajectory / time-of-day)
 
 - **Project:** Learnexia
-- **Sprint / Phase:** Phase 4 — AI Tutor *(SCHEDULED 2026-12-23 — lead approval)*
+- **Sprint / Phase:** Phase 4 — AI Tutor *(✅ BUILT 2026-12-23)*
 - **Epic:** Adaptive Learning Profile (BE2/BE7 moat)
 - **Issue type:** Story (enrichment of P3-13)
 - **Story Points:** ~5 (estimate) — new profile derivations + tests + security review.
 - **Labels:** `backend`, `learning`, `adaptive`
 - **Requirements:** FR-AD-5
 
-## Status: SCHEDULED (2026-12-23) — was BACKLOG (lead decision 2026-06-18)
+## Status: ✅ BUILT (2026-12-23) — was BACKLOG (lead decision 2026-06-18)
 The lead approved building this on 2026-12-23 with **three** derivations: persistence, mastery trajectory and time-of-day. **Motivation style is deferred** (it needs a Gamification seam and the signal is weak). Task breakdown: [P3-13a-BE](../../tasks/Backend/Phase-4-AI-Tutor/P3-13a-BE.md) (FE: [no frontend scope](../../tasks/Frontend/student-app/Phase-4-AI-Tutor/P3-13a-FE.md)).
 
 Recorded per rule #9 (agreed direction → story before build), but **deferred**. The current "as his level" enrichment (P5-09a + P3-14a) uses only the **5 existing** `DerivedProfile` dimensions. This story would extend P3-13 with NEW behavioral derivations the recommendation engine + Lexi could then consume. **Do not build until the lead schedules it.**

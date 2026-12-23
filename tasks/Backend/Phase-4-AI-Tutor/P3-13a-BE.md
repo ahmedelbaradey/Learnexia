@@ -4,18 +4,18 @@
 > Brief: [../../../docs/briefs/recommendations-as-his-level-enrichment.md](../../../docs/briefs/recommendations-as-his-level-enrichment.md) (OQ-1)
 > Phase 4 · Module: **Learning** (`StudentProfileEngine` / `DerivedProfile`). FE: [no frontend scope](../../Frontend/student-app/Phase-4-AI-Tutor/P3-13a-FE.md)
 
-## Status: 🟡 SCHEDULED 2026-12-23 (lead approval) — branch `feat/P3-13a-profile-depth`.
+## Status: ✅ BUILT — branch `feat/P3-13a-profile-depth` (2026-12-23). Security-auditor PASS (0 Critical/High; `docs/security/P3-13a-audit.md`), reviewer PASS. **Merge before P3-15.**
 Pipeline: analyzer → planner → (db-migration if persisted) → backend-feature → security-auditor (child behavioral data, mandatory) → reviewer → committer.
 
 ## Backend tasks
 | ID | Task | Artifact | Deps | Est (h) | Status |
 |---|---|---|---|---|---|
-| P3-13a-DB-1 | **Migration**: 3 nullable jsonb columns (`PersistenceSignal`, `MasteryTrajectory`, `TimeOfDaySignal`) on `learning.StudentLearningProfiles` (lead decision 2) | `P3_13a_AddProfileDepthSignals` migration + config | P3-13 | 2 | 🔲 |
-| P3-13a-BE-1 | **Persistence proxy ("grit")**: hint-request rate (per-answer `HintUsed`) + retry-after-wrong rate → a bounded, explainable dimension on `DerivedProfile` | `StudentProfileEngine` + `DerivedProfile` | P3-13 | 5 | 🔲 |
-| P3-13a-BE-2 | **Mastery trajectory**: rate of improvement per skill over a recent window (not just current mastery %) | `StudentProfileEngine` + `DerivedProfile` | P3-09, P3-13 | 5 | 🔲 |
-| P3-13a-BE-3 | **Time-of-day signal**: accuracy/engagement by time band from attempt completion timestamps. The analyzer must settle the **timezone source** (UTC timestamps vs the child's local time) | `StudentProfileEngine` + `DerivedProfile` | P3-13 | 5 | 🔲 |
-| P3-13a-BE-4 | **Guards + tests**: min-sample/confidence guard per dimension; cold-start returns null/neutral; deterministic; covered by `StudentProfileEngine` unit tests + an integration test through the existing profile read path | tests | BE-1..3 | 4 | 🔲 |
-| P3-13a-BE-5 | **security-auditor** (child behavioral data: no new exposure beyond the existing profile read authz) + **reviewer** gate | gate | BE-4 | — | 🔲 |
+| P3-13a-DB-1 | **Migration**: 3 nullable jsonb columns (`PersistenceSignal`, `MasteryTrajectory`, `TimeOfDaySignal`) on `learning.StudentLearningProfiles` (lead decision 2) | `P3_13a_AddProfileDepthSignals` migration + config | P3-13 | 2 | ✅ |
+| P3-13a-BE-1 | **Persistence proxy ("grit")**: hint-request rate (per-answer `HintUsed`) + retry-after-wrong rate → a bounded, explainable dimension on `DerivedProfile` | `StudentProfileEngine` + `DerivedProfile` | P3-13 | 5 | ✅ |
+| P3-13a-BE-2 | **Mastery trajectory**: rate of improvement per skill over a recent window (not just current mastery %) | `StudentProfileEngine` + `DerivedProfile` | P3-09, P3-13 | 5 | ✅ |
+| P3-13a-BE-3 | **Time-of-day signal**: accuracy/engagement by time band from attempt start timestamps (`Attempt.StartedAt`; `CompletedAt` is null during the eager recompute), converted to a configured zone (default Africa/Cairo, UTC fallback) | `StudentProfileEngine` + `DerivedProfile` | P3-13 | 5 | ✅ |
+| P3-13a-BE-4 | **Guards + tests**: min-sample/confidence guard per dimension; cold-start returns null/neutral; deterministic; covered by `StudentProfileEngine` unit tests + an integration test through the existing profile read path | tests | BE-1..3 | 4 | ✅ |
+| P3-13a-BE-5 | **security-auditor** (child behavioral data: no new exposure beyond the existing profile read authz) + **reviewer** gate | gate | BE-4 | — | ✅ |
 
 ## Out of scope
 - **Motivation style** (engagement response to streaks/badges) — DEFERRED (needs a Gamification seam).
