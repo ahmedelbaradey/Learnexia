@@ -122,6 +122,7 @@
 | P3-11 | Serve adaptive quizzes | ✅ |
 | P3-12 | Interact with the AI tutor UI | ðŸ”² |
 | P3-13 | Build the adaptive student profile | ✅ |
+| P3-13a | Behavioral profile depth (persistence / trajectory / time-of-day) | ✅ |
 
 ## Phase 5 â€” Parent + Analytics
 | Story | Title | Status |

@@ -6,6 +6,29 @@
 3. **Cross-test AI cache HITs:** approved answers in the shared Postgres cache bypassed the stubbed safety layer in later tests. Per-test SSE hosts use a no-op `IAiResponseCache`.
 
 **Still unreliable in a full local run (not caused by this, not fixed):** MinIO image pull (`P1_12_BE4_AvatarUpload`), Docker named-pipe timeouts (`P6_06_BackendSecurity`), `Npgsql "RowDescription while expecting ReadyForQuery"` in P10 BE-TC-31/32, and a Hangfire/EventLog test-host crash on long runs. Matters for EC-11 (restore CI).
+## P3-13a behavioral profile depth (persistence / mastery trajectory / time-of-day) — 2026-12-23 (`feat/P3-13a-profile-depth`)
+
+Three new deterministic dimensions on `DerivedProfile` (`Persistence?`, `MasteryTrajectories` list, `TimeOfDay?`), computed by private static methods in the one `StudentProfileEngine`. Persisted in 3 nullable jsonb columns on `learning.StudentLearningProfiles` (`PersistenceSignal`, `MasteryTrajectory`, `TimeOfDaySignal`; migration `P3_13a_AddProfileDepthSignals`). Null/empty on cold start or below min-samples. **API unchanged**: `GET /api/Learning/Profile` still returns exactly 5 keys; nothing consumes the new values yet (RecommendationEngine / Lexi opt-in = separate stories). Child behavioral data: never log, return, or publish the values.
+
+- **Persistence** = 0.6 x come-back rate (returned to the same skill within the next 5 attempts after a wrong answer; unresolved windows excluded) + 0.4 x (1 - hint rate); bands Low <0.40, High >=0.70; null under 3 resolved episodes. Only attempts with a skill-tagged answer count as "later attempts".
+- **Trajectory** = OLS slope of per-attempt accuracy per skill over the last 5 points (>=3 points, >=2 answers/point); flat band 0.05; max 20 skills. **Caveat for downstream:** adaptive difficulty holds accuracy in a band, so `Steady` does NOT mean "not learning".
+- **Time-of-day**: 4 fixed local bands (Morning 05-11, Afternoon 12-16, Evening 17-20, Night 21-04), band qualifies at >=20 answers, best-accuracy band needs a 0.10 lead.
+- **New config** `StudentProfile:Engine` (defaults in options AND `appsettings.json`, must stay identical): `RetryLookaheadAttempts`, `MinResolvedWrongEpisodes`, `PersistenceRetryWeight`, `PersistenceHintWeight`, `PersistenceLowBand`, `PersistenceHighBand`, `TrajectoryWindowAttempts`, `MinTrajectoryPoints`, `MinAnswersPerTrajectoryPoint`, `TrajectoryFlatBand`, `MaxTrajectorySkills`, `MinAnswersPerTimeBand`, `TimeBandAccuracyMargin`, `TimeOfDayTimeZoneId`.
+- **Timezone decision:** single config zone `TimeOfDayTimeZoneId` (default `Africa/Cairo`), resolved once in `StudentProfileService`, UTC fallback + one warning. No per-child timezone exists (Identity has none; Billing hard-defaults Cairo); wide bands tolerate +-1-2 h. Uses `Attempt.StartedAt` with `.ToUniversalTime()` (legacy-timestamp `Kind=Local` gotcha); NOT `CompletedAt` (null for the current attempt during the eager recompute) and NOT `StudentAnswer.CreatedAt` (stamped `DateTime.Now`). The engine only sees local hours.
+- **Gotcha:** `UpsertStudentLearningProfileAsync` copies fields explicitly in its update branch; the 3 new fields are copied there. Any future profile column must be added there too, or updates silently drop it. Recompute is fail-soft (logs, never throws), so tests must assert non-null explicitly.
+- **Gotcha:** `HintUsed` is client-supplied; it can only skew the child's own profile. Keep in mind before any economy/progression decision consumes persistence (FR-AI-6).
+- **`GetStudentAnswerSignalsAsync` now takes a `TimeZoneInfo`** (one caller). `DerivedProfile`/`StudentSignals` additions are init-only properties with defaults, so existing construction sites are unchanged.
+- **MERGE ORDER:** P3-15 builds its Learning migration on top of `P3_13a_AddProfileDepthSignals` (both rewrite `LearningDbContextModelSnapshot`). **Merge P3-13a first**, then P3-15 (merge this branch into P3-15 before it runs `migrations add`).
+- **Proposed follow-up (NOT authored, needs lead approval per rule #9):** erasure/retention for the derived profile inferences about minors. On account deletion, null the 3 columns (or delete the profile) and stop the nightly sweep from recomputing soft-deleted children. These are derived inferences, not history, so the grade-transition rule doesn't apply.
+- **Devops:** confirm `/usr/share/zoneinfo/Africa/Cairo` exists in the `aspnet:10.0` runtime image, otherwise time-of-day silently falls back to UTC.
+- Depth-column reads are strict: string-only enums, required ctor params, and range/shape validation; invalid jsonb reads as null/empty.
+- Follow-ups: abandon-after-wrong as a persistence component; difficulty-adjusted trajectory; per-child timezone (needs an Identity/Billing seam).
+## Backend status audit — 2026-12-22 (`docs/p3-gamification-stale-status`)
+
+Swept every backend story/task against code + merge history. **Result: every scheduled backend story is built and merged** (P1–P10 + BL-01..05), **with one exception: P3-06 Part A (offline grounded question generation, `GenerateGroundedQuestionsCommand` + `IChunkRetrievalContract`, P3-06-BE-1..9) was never built**, although `P3-06-BE.md` says BUILT + MERGED. Only Part B (SimilarExample) shipped. Found by the P3-15 analyzer on 2026-12-23 and confirmed by grep. Apart from that, the only backend stories not built are the two the lead **deliberately parked as BACKLOG**: **P3-13a** (behavioral profile depth: grit/time-of-day; still needs decomposition) and **P3-15** (AI Batch API + offline pre-generation; candidate tasks already listed). Neither is MVP-blocking, and neither gets built until the lead schedules it.
+- **Fixed in this PR:** the P4-06/07/09/10/11 task-file headers + `tasks/README.md` Phase-3 rows still said not-started/in-progress, but they shipped as PRs #78–#82. BE cells corrected; FE cells untouched (FE lead's lane; `tasks/PROGRESS.md` shows P4-06/07/08/11 FE ✅).
+- **Known gotcha:** per-row `| 🔲 |` markers inside task files were never flipped for most built stories (BL, P3, P9, P10, P4). **Trust the file header + `tasks/PROGRESS.md`, not the row markers.** One exception: the `P3-01-BE` rows BE-13/14/15 really are unbuilt (BE-13 → P3-15; BE-14/15 superseded by P10).
+- **Path to go-live is unchanged and not code:** EC-11 restore CI (GitHub Actions billing; user action), the AI + curriculum devops flips (runbooks in `docs/dev/`), and the business-gated live Paymob adapter (stub wired in #242).
 
 ## BL-03 knowledge graph — FINAL Curriculum-pipeline story — 2026-06-24 (`feat/BL-03-knowledge-graph`)
 
@@ -2274,15 +2297,15 @@ Built **P3-13** in the **`Learning` module**; behavioral modeling layer for pers
 
 **What shipped:**
 
-- **`StudentLearningProfile` domain entity** — jsonb-backed behavioral attributes table (`learning.student_learning_profiles`), keyed on `(student_id, grade_id)` with unique constraint + indices on `student_id`. Fields: `StudentId/GradeId` FKs, `QuestionTypeAffinities` (jsonb normalized 0.0–1.0 per type), `RecurringErrorClusters` (jsonb list), `AttentionSpan` (minutes, v1 proxy), `PreferredExplanationStyle` (enum PROVISIONAL), `FatigueSignal` (internal-only), `DataPointCount`, timestamps.
+- **`StudentLearningProfile` domain entity** — jsonb-backed behavioral attributes table (`learning.StudentLearningProfiles`), unique on `StudentId` only (one row per student, history preserved across grades; the earlier "(student_id, grade_id)" wording was wrong). Fields: `StudentId` (Identity id, no FK — no cross-module FKs), `QuestionTypeAffinities` (jsonb normalized 0.0–1.0 per type), `RecurringErrorClusters` (jsonb list), `AttentionSpan` (minutes, v1 proxy), `PreferredExplanationStyle` (enum PROVISIONAL), `FatigueSignal` (internal-only), `DataPointCount`, timestamps.
 
-- **`ExplanationStyle` enum** — 4 values (Verbal, Visual, Analogical, StepByStep); PROVISIONAL pending P3-03 confirmation.
+- **`ExplanationStyle` enum** — 4 values (`Standard`=0 default/cold-start, `Simplified`, `Visual`, `StepByStep`); PROVISIONAL pending P3-03 confirmation. (Earlier text listing Verbal/Analogical was stale.)
 
 - **`StudentProfileEngine` domain service** — pure static, deterministic (16 unit tests):
   - **Derivation 1 (QuestionTypeAffinities):** normalized accuracy per question type
   - **Derivation 2 (RecurringErrorClusters):** error-pattern grouping by skill + frequency
   - **Derivation 3 (AttentionSpan):** v1 = median inter-question time within attempt (minutes)
-  - **Derivation 4 (ExplanationStyle):** inferred from accuracy-improvement deltas per style; Verbal default
+  - **Derivation 4 (ExplanationStyle):** rule-based heuristic on affinity + hint rate (Matching+high hints → Visual; FillInBlank+low hints → StepByStep; high hints+low accuracy → Simplified); `Standard` default
 
 - **`StudentProfileService`** — wraps engine + repo. DI-injected. Methods: `ComputeProfileAsync`, `UpsertProfileAsync`.
 

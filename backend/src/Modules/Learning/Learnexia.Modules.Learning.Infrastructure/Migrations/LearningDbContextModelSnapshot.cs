@@ -908,6 +908,12 @@ namespace Learnexia.Modules.Learning.Infrastructure.Migrations
                     b.Property<DateTime?>("LastRecomputedAt")
                         .HasColumnType("timestamptz");
 
+                    b.Property<string>("MasteryTrajectory")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("PersistenceSignal")
+                        .HasColumnType("jsonb");
+
                     b.Property<int>("PreferredExplanationStyle")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -921,6 +927,9 @@ namespace Learnexia.Modules.Learning.Infrastructure.Migrations
 
                     b.Property<int>("StudentId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TimeOfDaySignal")
+                        .HasColumnType("jsonb");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

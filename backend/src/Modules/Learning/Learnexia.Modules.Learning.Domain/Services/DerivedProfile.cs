@@ -40,4 +40,17 @@ public record DerivedProfile(
     IReadOnlyList<int> RecurringErrorSkillIds,
     int? AttentionSpanMinutes,
     ExplanationStyle PreferredExplanationStyle,
-    int DataPointCount);
+    int DataPointCount)
+{
+    /// <summary>P3-13a persistence (grit proxy). Null = insufficient data / cold-start.</summary>
+    public PersistenceSignal? Persistence { get; init; }
+
+    /// <summary>
+    /// P3-13a per-skill mastery trajectories (raw accuracy slope). Never null; empty = insufficient data.
+    /// Caveat: adaptive difficulty keeps accuracy in a band, so a Steady slope does not mean "not learning".
+    /// </summary>
+    public IReadOnlyList<SkillTrajectory> MasteryTrajectories { get; init; } = Array.Empty<SkillTrajectory>();
+
+    /// <summary>P3-13a time-of-day signal. Null = insufficient data / cold-start.</summary>
+    public TimeOfDaySignal? TimeOfDay { get; init; }
+}

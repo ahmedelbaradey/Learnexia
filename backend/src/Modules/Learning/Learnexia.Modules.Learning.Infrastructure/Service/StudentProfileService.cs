@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Learnexia.Modules.Learning.Application.Abstractions;
 using Learnexia.Modules.Learning.Application.Features.Mastery.Dtos;
 using Learnexia.Modules.Learning.Application.Services;
@@ -41,6 +42,43 @@ public class StudentProfileService : IStudentProfileService
     // JSON options: camelCase for consistency with the rest of the API surface.
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
+    // P3-13a depth columns: same camelCase, enums stored by name.
+    private static readonly JsonSerializerOptions DepthJsonOpts = CreateDepthJsonOptions();
+
+    private static JsonSerializerOptions CreateDepthJsonOptions()
+    {
+        var o = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            RespectNullableAnnotations = true,
+            RespectRequiredConstructorParameters = true,
+        };
+        o.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
+        return o;
+    }
+
+    // Resolved lazily once per service instance (scoped). UTC fallback + one warning.
+    private TimeZoneInfo? _timeOfDayZone;
+
+    private TimeZoneInfo ResolveTimeOfDayZone(string zoneId)
+    {
+        if (_timeOfDayZone is not null)
+            return _timeOfDayZone;
+
+        try
+        {
+            _timeOfDayZone = string.IsNullOrWhiteSpace(zoneId)
+                ? throw new TimeZoneNotFoundException()
+                : TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException)
+        {
+            _logger.LogWarn($"P3-13a: time-of-day zone '{zoneId}' could not be resolved; falling back to UTC.");
+            _timeOfDayZone = TimeZoneInfo.Utc;
+        }
+
+        return _timeOfDayZone;
+    }
+
     public StudentProfileService(
         ILearningRepository repository,
         IMasteryService masteryService,
@@ -61,7 +99,7 @@ public class StudentProfileService : IStudentProfileService
             var opts = _options.Value;
 
             // ── 1. Fetch answer signals from the repository (P2-08 data). ─────────────────────────
-            var signals = await _repository.GetStudentAnswerSignalsAsync(studentId, ct);
+            var signals = await _repository.GetStudentAnswerSignalsAsync(studentId, ResolveTimeOfDayZone(opts.TimeOfDayTimeZoneId), ct);
 
             // ── 2. Fetch mastery data (P3-09) and enrich the SkillErrorCounts signal. ─────────────
             // The mastery service already aggregates per-skill data; we use its NeedsReview status
@@ -90,7 +128,11 @@ public class StudentProfileService : IStudentProfileService
                 SessionAccuracyBuckets: signals.SessionAccuracyBuckets,
                 OverallAccuracy:        signals.OverallAccuracy,
                 TotalAnswers:           signals.TotalAnswers,
-                HintAnswerCountByType:  signals.HintAnswerCountByType);
+                HintAnswerCountByType:  signals.HintAnswerCountByType)
+            {
+                SkillAttemptPoints = signals.SkillAttemptPoints,
+                AnswersByLocalHour = signals.AnswersByLocalHour,
+            };
 
             // ── 3. Call the pure engine. ─────────────────────────────────────────────────────────
             var derived = StudentProfileEngine.Derive(enrichedSignals, opts);
@@ -120,6 +162,17 @@ public class StudentProfileService : IStudentProfileService
                 .ToList();
             profile.FatigueSignal = fatigueDetail.Count > 0
                 ? JsonSerializer.Serialize(fatigueDetail, JsonOpts)
+                : null;
+
+            // P3-13a depth dimensions. Child behavioral data: serialized only, never logged.
+            profile.PersistenceSignal = derived.Persistence is not null
+                ? JsonSerializer.Serialize(derived.Persistence, DepthJsonOpts)
+                : null;
+            profile.MasteryTrajectory = derived.MasteryTrajectories.Count > 0
+                ? JsonSerializer.Serialize(derived.MasteryTrajectories, DepthJsonOpts)
+                : null;
+            profile.TimeOfDaySignal = derived.TimeOfDay is not null
+                ? JsonSerializer.Serialize(derived.TimeOfDay, DepthJsonOpts)
                 : null;
 
             // ── 5. Upsert (stage only — caller's UoW or explicit SaveChanges commits). ─────────
@@ -161,10 +214,67 @@ public class StudentProfileService : IStudentProfileService
             RecurringErrorSkillIds:    clusters,
             AttentionSpanMinutes:      row.AttentionSpanMinutes,
             PreferredExplanationStyle: row.PreferredExplanationStyle,
-            DataPointCount:            row.DataPointCount);
+            DataPointCount:            row.DataPointCount)
+        {
+            Persistence         = ValidPersistence(DeserializeDepth<PersistenceSignal>(row.PersistenceSignal)),
+            MasteryTrajectories = ValidTrajectories(DeserializeDepth<List<SkillTrajectory?>>(row.MasteryTrajectory)),
+            TimeOfDay           = ValidTimeOfDay(DeserializeDepth<TimeOfDaySignal>(row.TimeOfDaySignal)),
+        };
     }
 
     // ── Private helpers ─────────────────────────────────────────────────────────────────────────
+
+    private static bool In01(double v) => double.IsFinite(v) && v >= 0.0 && v <= 1.0;
+
+    // Post-read validation: partly filled but syntactically valid jsonb must not become a confident signal.
+    private static PersistenceSignal? ValidPersistence(PersistenceSignal? p)
+        => p is not null
+           && p.ResolvedWrongEpisodes >= 1
+           && In01(p.Score) && In01(p.RetryAfterWrongRate) && In01(p.HintRate)
+           && Enum.IsDefined(p.Band)
+            ? p
+            : null;
+
+    private static IReadOnlyList<SkillTrajectory> ValidTrajectories(List<SkillTrajectory?>? list)
+    {
+        if (list is null)
+            return Array.Empty<SkillTrajectory>();
+
+        return list
+            .Where(t => t is not null
+                        && t.PointCount >= 2
+                        && Enum.IsDefined(t.Direction)
+                        && double.IsFinite(t.SlopePerAttempt) && t.SlopePerAttempt >= -1.0 && t.SlopePerAttempt <= 1.0
+                        && In01(t.FirstAccuracy) && In01(t.LastAccuracy))
+            .Select(t => t!)
+            .ToList();
+    }
+
+    private static TimeOfDaySignal? ValidTimeOfDay(TimeOfDaySignal? t)
+    {
+        if (t is null || t.AccuracyByBand is null || t.QualifyingBandCount < 1)
+            return null;
+        if (t.MostActiveBand is { } m && !Enum.IsDefined(m)) return null;
+        if (t.BestAccuracyBand is { } b && !Enum.IsDefined(b)) return null;
+        if (t.AccuracyByBand.Values.Any(v => !In01(v))) return null;
+        return t;
+    }
+
+    // Fail-safe: absent/malformed jsonb → null (never throws, never echoes exception text).
+    private static T? DeserializeDepth<T>(string? json) where T : class
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json, DepthJsonOpts);
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     private static IReadOnlyDictionary<string, double> DeserializeJsonbDict(string? json)
     {

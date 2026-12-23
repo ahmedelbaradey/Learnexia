@@ -83,6 +83,24 @@ public class StudentLearningProfile : FullAuditedEntity
     public string? FatigueSignal { get; set; }
 
     /// <summary>
+    /// Persistence (grit) signal derived from retry behavior after wrong answers (P3-13a). Stored as nullable <c>jsonb</c>; null = no data yet.
+    /// Sensitive child behavioral data: do not log or expose raw.
+    /// </summary>
+    public string? PersistenceSignal { get; set; }
+
+    /// <summary>
+    /// Mastery trajectory signal derived from mastery change over time (P3-13a). Stored as nullable <c>jsonb</c>; null = no data yet.
+    /// Sensitive child behavioral data: do not log or expose raw.
+    /// </summary>
+    public string? MasteryTrajectory { get; set; }
+
+    /// <summary>
+    /// Time-of-day performance signal derived from attempt timestamps (P3-13a). Stored as nullable <c>jsonb</c>; null = no data yet.
+    /// Sensitive child behavioral data: do not log or expose raw.
+    /// </summary>
+    public string? TimeOfDaySignal { get; set; }
+
+    /// <summary>
     /// Derived preferred style for receiving explanations. Stored as <c>int</c> via
     /// <c>HasConversion&lt;int&gt;()</c>. Defaults to <see cref="ExplanationStyle.Standard"/>
     /// (0) — the cold-start / neutral value.
