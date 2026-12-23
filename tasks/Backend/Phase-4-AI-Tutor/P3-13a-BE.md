@@ -10,6 +10,7 @@ Pipeline: analyzer → planner → (db-migration if persisted) → backend-featu
 ## Backend tasks
 | ID | Task | Artifact | Deps | Est (h) | Status |
 |---|---|---|---|---|---|
+| P3-13a-DB-1 | **Migration**: 3 nullable jsonb columns (`PersistenceSignal`, `MasteryTrajectory`, `TimeOfDaySignal`) on `learning.StudentLearningProfiles` (lead decision 2) | `P3_13a_AddProfileDepthSignals` migration + config | P3-13 | 2 | 🔲 |
 | P3-13a-BE-1 | **Persistence proxy ("grit")**: hint-request rate (per-answer `HintUsed`) + retry-after-wrong rate → a bounded, explainable dimension on `DerivedProfile` | `StudentProfileEngine` + `DerivedProfile` | P3-13 | 5 | 🔲 |
 | P3-13a-BE-2 | **Mastery trajectory**: rate of improvement per skill over a recent window (not just current mastery %) | `StudentProfileEngine` + `DerivedProfile` | P3-09, P3-13 | 5 | 🔲 |
 | P3-13a-BE-3 | **Time-of-day signal**: accuracy/engagement by time band from attempt completion timestamps. The analyzer must settle the **timezone source** (UTC timestamps vs the child's local time) | `StudentProfileEngine` + `DerivedProfile` | P3-13 | 5 | 🔲 |
@@ -24,3 +25,12 @@ Pipeline: analyzer → planner → (db-migration if persisted) → backend-featu
 ## Notes
 - Mirror the existing 5-dimension derivation style in `StudentProfileEngine` (pure, deterministic). Do not introduce a design pattern (rule #8) without asking.
 - If the new dimensions are persisted on `StudentLearningProfile`, that needs a `learning`-schema migration (db-migration agent).
+
+## Lead decisions — 2026-12-23 (resolves the P3-13a brief's OQ-1..5; binding)
+1. **Timezone:** a single config key `StudentProfile:Engine:TimeOfDayTimeZoneId`, default `Africa/Cairo`, falling back to UTC if invalid. Per-child zones wait for a future seam.
+2. **Store, don't compute on read:** 3 optional jsonb columns on `learning.StudentLearningProfiles` (db-migration). `UpsertStudentLearningProfileAsync` must copy the new fields.
+3. **API unchanged:** `GET /api/Learning/Profile` keeps its current 5 fields. The new dimensions live on `DerivedProfile` / the stored profile only.
+4. **Persistence** = 0.6 × skill-level come-back rate (returned to skill S within the next 5 attempts after a wrong answer; unresolved windows excluded) + 0.4 × (1 − hint rate). Abandoned-after-wrong is a possible later component, not v1.
+5. **Trajectory:** raw per-skill accuracy slope over the last 5 attempts (min 3 points, ≥2 answers per point). Document the adaptive-difficulty caveat for downstream consumers; a difficulty-adjusted version comes later.
+
+New members on `DerivedProfile`/`StudentSignals` are **optional with defaults**, so the ~45 existing call sites compile unchanged. Also fix the stale HANDOFF §P3-13 text in this PR.
