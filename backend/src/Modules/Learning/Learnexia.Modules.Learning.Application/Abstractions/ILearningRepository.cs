@@ -318,9 +318,11 @@ public interface ILearningRepository : IGenericRepository
     ///   <item>Overall accuracy and total-answer count across all answers.</item>
     ///   <item>Per-type hint-usage counts.</item>
     /// </list>
+    /// Also (P3-13a) builds per-(attempt, skill) points and answers-by-local-hour (converted with
+    /// <paramref name="timeOfDayZone"/>) from <c>Attempt.StartedAt</c>.
     /// AsNoTracking; UTC timestamps throughout.
     /// </summary>
-    Task<StudentSignals> GetStudentAnswerSignalsAsync(int studentId, CancellationToken ct = default);
+    Task<StudentSignals> GetStudentAnswerSignalsAsync(int studentId, TimeZoneInfo timeOfDayZone, CancellationToken ct = default);
 
     /// <summary>
     /// Returns the existing <see cref="StudentLearningProfile"/> for the given student, or creates

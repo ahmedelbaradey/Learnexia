@@ -107,8 +107,8 @@ These intentional decisions diverge from the source docs; each affected story re
 - P3-13 Build the adaptive student profile (behavioral modeling) *(barrier-to-entry: BE2)*
 - P3-14 Lexi recommendation narration *(kid-style AI voice over P5-09 recommendations; new HelperIntent, energy-costed — added 2026-06-18)*
 - P3-14a Level- and profile-aware Lexi framing *(enrichment: gamification level → motivational framing + profile encouragement style — added 2026-06-18)*
-- P3-13a Behavioral profile depth (grit/time-of-day derivations) *(**BACKLOG** — deferred; extends P3-13 — added 2026-06-18)*
-- P3-15 AI Batch API & offline pre-generation (cost optimization) *(**BACKLOG** — deferred cost-optimization; tracks the deferred P3-01-BE-13 Batch API + offline pre-gen jobs; not MVP-blocking — added 2026-06-23)*
+- P3-13a Behavioral profile depth (grit/trajectory/time-of-day derivations) *(**✅ BUILT 2026-12-23** — was backlog; extends P3-13; motivation style deferred — added 2026-06-18)*
+- P3-15 AI Batch API & offline pre-generation (cost optimization) *(**SCHEDULED 2026-12-23** — was backlog; cost-optimization; tracks the deferred P3-01-BE-13 Batch API + offline pre-gen jobs; not MVP-blocking — added 2026-06-23)*
 
 ### Phase 5 — Parent + Analytics
 - P5-01 Generate a weekly student report
