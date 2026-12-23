@@ -209,6 +209,105 @@ public sealed class AiResponseCacheRepository : IAiResponseCache
         }
     }
 
+    /// <inheritdoc/>
+    public async Task<AiCacheInsertResult> TryInsertIfAbsentAsync(AiCacheWriteEntry entry, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Same kill-switch downgrade as WriteAsync (R5 gate unchanged).
+            var effectiveStatus = entry.ReviewStatus;
+            if (effectiveStatus == AiCacheReviewStatusDto.Approved &&
+                !_settings.GetBool(AutoApproveEnabledKey, defaultValue: true))
+            {
+                effectiveStatus = AiCacheReviewStatusDto.PendingReview;
+            }
+
+            // Any existing row (even invalidated) wins: never overwrite, never un-invalidate.
+            var exists = await _dbContext.AiResponseCaches
+                .AsNoTracking()
+                .AnyAsync(r => r.CacheKey == entry.CacheKey, cancellationToken);
+            if (exists)
+                return AiCacheInsertResult.Skipped;
+
+            var newRow = new AiResponseCache
+            {
+                CacheKey          = entry.CacheKey,
+                Response          = entry.Response,
+                Type              = (AiCacheEntryType)(int)entry.Type,
+                SkillKey          = entry.SkillKey,
+                QuestionId        = entry.QuestionId,
+                CurriculumVersion = entry.CurriculumVersion,
+                PromptVersion     = entry.PromptVersion,
+                ModelVersion      = entry.ModelVersion,
+                ReviewStatus      = (AiCacheReviewStatus)(int)effectiveStatus,
+                Confidence        = entry.Confidence,
+                CreatedAt         = DateTime.UtcNow,
+            };
+            _dbContext.AiResponseCaches.Add(newRow);
+
+            try
+            {
+                await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                // Lost a race against a concurrent writer on the UNIQUE(CacheKey) index: treat as skipped.
+                _dbContext.Entry(newRow).State = EntityState.Detached;
+                var nowExists = await _dbContext.AiResponseCaches
+                    .AsNoTracking()
+                    .AnyAsync(r => r.CacheKey == entry.CacheKey, cancellationToken);
+                return nowExists ? AiCacheInsertResult.Skipped : AiCacheInsertResult.Failed;
+            }
+
+            if (effectiveStatus == AiCacheReviewStatusDto.Approved)
+            {
+                var ttl = GetTtlForType((AiCacheEntryType)(int)entry.Type);
+                await SetRedisAsync(RedisKeyPrefix + entry.CacheKey, entry.Response, ttl, cancellationToken);
+            }
+
+            return AiCacheInsertResult.Inserted;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;   // shutdown is not a persistence failure: callers leave the item retryable
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarn($"AiResponseCacheRepository: TryInsertIfAbsentAsync failed. {ex.GetType().Name}");
+            return AiCacheInsertResult.Failed;
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlySet<string>> GetExistingKeysAsync(
+        IReadOnlyCollection<string> cacheKeys, CancellationToken cancellationToken)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        if (cacheKeys.Count == 0)
+            return found;
+
+        try
+        {
+            foreach (var chunk in cacheKeys.Distinct().Chunk(500))
+            {
+                var keys = chunk;
+                var rows = await _dbContext.AiResponseCaches
+                    .AsNoTracking()
+                    .Where(r => keys.Contains(r.CacheKey))
+                    .Select(r => r.CacheKey)
+                    .ToListAsync(cancellationToken);
+                foreach (var k in rows) found.Add(k);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarn($"AiResponseCacheRepository: GetExistingKeysAsync failed — returning empty set. {ex.GetType().Name}");
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        return found;
+    }
+
     // ── Private helpers ────────────────────────────────────────────────────────
 
     /// <summary>

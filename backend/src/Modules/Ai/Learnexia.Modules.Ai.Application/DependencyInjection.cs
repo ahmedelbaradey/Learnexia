@@ -102,6 +102,13 @@ public static class DependencyInjection
         // Wraps MediatR IPublisher; fail-soft (never throws into the safety path).
         services.AddTransient<IAiOutputFlaggedPublisher, AiOutputFlaggedPublisher>();
 
+        // ── P3-15 offline batch pre-generation (dormant unless Ai:Batch:Enabled) ───────────
+        // Dedicated question prompt builder: one concrete class (no new HelperIntent / TemplateSelector case).
+        services.AddSingleton<QuestionGenerationPromptBuilder>();
+
+        // Pre-submit guardrails: one method, not a pipeline. Scoped — depends on the scoped job store.
+        services.AddScoped<AiBatchGuard>();
+
         return services;
     }
 }

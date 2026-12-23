@@ -227,6 +227,61 @@ public sealed class SafetyLayer : ISafetyLayer
         }
     }
 
+    /// <inheritdoc />
+    public async Task<SafeAiResult> ScreenAsync(
+        string content,
+        TutorLanguage language,
+        AiTaskKind task,
+        IReadOnlyList<CurriculumContextChunk>? groundingChunks,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                _logger.LogWarn("SafetyLayer.ScreenAsync: empty content. Fail-closed → Blocked.");
+                return BlockedResult([]);
+            }
+
+            var langCode = language == TutorLanguage.Ar ? "ar" : "en";
+            var chunks = groundingChunks is { Count: > 0 }
+                ? groundingChunks.Select(c => new CurriculumChunk(c.ChunkId, c.Text)).ToList()
+                : null;
+
+            var checkResults = await RunChecksAsync(content, langCode, ct, chunks);
+
+            // Batch callers cannot regenerate: NeedsRegeneration is treated as a rejection.
+            bool failed = checkResults.Any(r => r.Outcome != CheckOutcome.Pass);
+            if (failed)
+            {
+                _logger.LogWarn("SafetyLayer.ScreenAsync: content rejected by output checks. Writing SafetyEvent.");
+
+                await PersistSafetyEventAsync(
+                    taskKind:     task.ToString(),
+                    failedChecks: checkResults.Where(r => r.Outcome != CheckOutcome.Pass).Select(r => r.CheckName).ToList(),
+                    reasonCodes:  checkResults.Where(r => r.Outcome != CheckOutcome.Pass).Select(r => r.ReasonCode).ToList(),
+                    action:       "Blocked",
+                    modelId:      "batch-screen",
+                    ct);
+
+                return BlockedResult(checkResults);
+            }
+
+            return new SafeAiResult(
+                Allowed:    true,
+                Content:    content,
+                Verdict:    SafetyVerdict.Allowed,
+                Results:    checkResults,
+                Confidence: _settings.GetDecimal(SafetyPassConfidenceKey, defaultValue: 0.90m));
+        }
+        catch (Exception ex)
+        {
+            // Includes cancellation: unscreened content is never returned.
+            _logger.LogError(ex, "SafetyLayer: unexpected exception in ScreenAsync. Fail-closed → Blocked.");
+            return BlockedResult([]);
+        }
+    }
+
     // ── Private helpers ────────────────────────────────────────────────────────
 
     /// <summary>
@@ -234,7 +289,8 @@ public sealed class SafetyLayer : ISafetyLayer
     /// Each check is individually fail-closed; exceptions inside each check produce Block verdicts.
     /// </summary>
     private async Task<List<CheckResult>> RunChecksAsync(
-        string content, string language, CancellationToken ct)
+        string content, string language, CancellationToken ct,
+        IReadOnlyList<CurriculumChunk>? ragContext = null)
     {
         var tasks = new List<Task<(string Name, CheckVerdict Verdict)>>();
 
@@ -245,7 +301,9 @@ public sealed class SafetyLayer : ISafetyLayer
             tasks.Add(RunCheckSafe("AgeAppropriatenessCheck", () => _ageCheck.CheckAsync(content, language, ct)));
 
         if (_options.EnableHallucinationCheck)
-            tasks.Add(RunCheckSafe("HallucinationCheck", () => _hallucinationCheck.CheckAsync(content, language, ct)));
+            tasks.Add(RunCheckSafe("HallucinationCheck", () => ragContext is null
+                ? _hallucinationCheck.CheckAsync(content, language, ct)
+                : _hallucinationCheck.CheckAsync(content, language, ragContext, ct)));
 
         if (tasks.Count == 0)
         {

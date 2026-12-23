@@ -214,6 +214,143 @@ public sealed class AiModuleArchTests
             "without referencing the Ai module's projects (module isolation rule)");
     }
 
+    // -------------------------------------------------------------------------
+    // P3-15 arch tests — nothing is persisted from the Batch API without ScreenAsync (BE-8b)
+    // -------------------------------------------------------------------------
+
+    private static IEnumerable<Type> LearnexiaTopLevelTypes()
+    {
+        // L6: force-load every Learnexia.*.dll from the test bin dir, so references from modules the AppDomain has not
+        // touched yet are still scanned (an unloaded assembly would silently escape this test).
+        foreach (var dll in Directory.GetFiles(AppContext.BaseDirectory, "Learnexia.*.dll"))
+        {
+            try { System.Reflection.Assembly.LoadFrom(dll); }
+            catch (Exception ex) when (ex is BadImageFormatException or FileLoadException or FileNotFoundException) { /* skip non-managed/duplicate */ }
+        }
+
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()
+                     .Where(a => (a.GetName().Name ?? string.Empty).StartsWith("Learnexia.", StringComparison.Ordinal) && !a.IsDynamic))
+        {
+            Type[] types;
+            try { types = assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t is not null).ToArray()!; }
+
+            foreach (var type in types.Where(t => !t.IsNested))
+                yield return type;
+        }
+    }
+
+    /// <summary>
+    /// P315-ARCH-01: only the two batch jobs, the poller and the single production provider may reference
+    /// <see cref="IAiBatchGateway"/>. Nothing else (no handler, no feature code) can reach the unscreened Batch API.
+    /// The deterministic fake lives in test assemblies only (they are not "Learnexia.*" assemblies, so it is excluded here —
+    /// and no OTHER production type may implement the seam).
+    /// </summary>
+    [Fact(DisplayName = "P315-ARCH-01 Only the batch jobs and ClaudeBatchProvider reference IAiBatchGateway; exactly one production implementation")]
+    public void OnlyBatchJobsAndProvider_ReferenceIAiBatchGateway()
+    {
+        var allowed = new HashSet<string>
+        {
+            "Learnexia.Modules.Ai.Infrastructure.Jobs.AiCachePreWarmJob",
+            "Learnexia.Modules.Ai.Infrastructure.Jobs.AiQuestionBatchJob",
+            "Learnexia.Modules.Ai.Infrastructure.Jobs.AiBatchPollJob",
+            "Learnexia.Modules.Ai.Infrastructure.Providers.ClaudeBatchProvider",
+        };
+        var gateway = typeof(IAiBatchGateway);
+
+        var referencing = LearnexiaTopLevelTypes()
+            .Where(t => t != gateway && (TypeReferencesIAiGateway(t, gateway) || t.GetInterfaces().Contains(gateway)))
+            .Select(t => t.FullName!)
+            .ToList();
+
+        referencing.Should().BeSubsetOf(allowed, "no other type may touch the unscreened Batch API");
+
+        LearnexiaTopLevelTypes()
+            .Where(t => !t.IsInterface && !t.IsAbstract && t.GetInterfaces().Contains(gateway))
+            .Select(t => t.FullName)
+            .Should().Equal("Learnexia.Modules.Ai.Infrastructure.Providers.ClaudeBatchProvider");
+    }
+
+    /// <summary>
+    /// P315-ARCH-02: every batch job that submits to the gateway also holds <see cref="ISafetyLayer"/>, and every type
+    /// that persists batch output (exposes the <c>ProcessResultAsync</c> persistence hook) screens through it. The poller
+    /// is the one deliberate exception: it only polls and ROUTES to those two persisters and persists nothing itself.
+    /// </summary>
+    [Fact(DisplayName = "P315-ARCH-02 Every batch persister (and gateway submitter) references ISafetyLayer")]
+    public void BatchPersisters_ReferenceISafetyLayer()
+    {
+        var safety = typeof(ISafetyLayer);
+        const string poller = "Learnexia.Modules.Ai.Infrastructure.Jobs.AiBatchPollJob";
+        var jobsNamespace = "Learnexia.Modules.Ai.Infrastructure.Jobs";
+
+        var jobTypes = LearnexiaTopLevelTypes().Where(t => t.Namespace == jobsNamespace).ToList();
+        jobTypes.Should().NotBeEmpty();
+
+        var persisters = jobTypes.Where(t => t.GetMethod("ProcessResultAsync") is not null).ToList();
+        persisters.Select(t => t.Name).Should().BeEquivalentTo("AiCachePreWarmJob", "AiQuestionBatchJob");
+        persisters.Where(t => !TypeReferencesIAiGateway(t, safety))
+            .Select(t => t.FullName).Should().BeEmpty("a type that persists batch output must screen it via ISafetyLayer.ScreenAsync");
+
+        var gatewayJobs = jobTypes.Where(t => TypeReferencesIAiGateway(t, typeof(IAiBatchGateway)) && t.FullName != poller).ToList();
+        gatewayJobs.Should().NotBeEmpty();
+        gatewayJobs.Where(t => !TypeReferencesIAiGateway(t, safety))
+            .Select(t => t.FullName).Should().BeEmpty("every batch job that can submit must also hold the safety layer");
+
+        // The poller persists nothing itself: it holds neither a cache nor a draft writer.
+        var pollerType = jobTypes.Single(t => t.FullName == poller);
+        TypeReferencesIAiGateway(pollerType, typeof(IAiResponseCache)).Should().BeFalse();
+        TypeReferencesIAiGateway(pollerType, typeof(Learnexia.Shared.Contracts.Learning.IAiQuestionDraftWriter)).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// P315-ARCH-03: the cache insert-if-absent write (<c>TryInsertIfAbsentAsync</c>) is only ever called from the
+    /// pre-warm job (which screens first) — no other Ai.Infrastructure/Application type holds the batch write path.
+    /// </summary>
+    [Fact(DisplayName = "P315-ARCH-03 Only the pre-warm job uses the insert-if-absent cache write")]
+    public void OnlyPreWarmJob_ReferencesIAiResponseCache_InJobsNamespace()
+    {
+        LearnexiaTopLevelTypes()
+            .Where(t => t.Namespace == "Learnexia.Modules.Ai.Infrastructure.Jobs" && TypeReferencesIAiGateway(t, typeof(IAiResponseCache)))
+            .Select(t => t.Name)
+            .Should().Equal("AiCachePreWarmJob");
+    }
+
+    /// <summary>
+    /// P315-ARCH-04 (L6): source-level backstop that does not depend on assembly references — NO file outside the allowed
+    /// set may mention <c>IAiBatchGateway</c>, so another module (even one this test project does not reference) cannot
+    /// inject the unscreened Batch API.
+    /// </summary>
+    [Fact(DisplayName = "P315-ARCH-04 No source file outside the batch jobs/provider/contract mentions IAiBatchGateway")]
+    public void NoSourceFileOutsideAllowed_MentionsIAiBatchGateway()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "Modules"))) dir = dir.Parent;
+        dir.Should().NotBeNull("the backend/src tree must be locatable from the test output");
+
+        // Matched by RELATIVE path (not bare file name) so a same-named file elsewhere cannot slip through.
+        var allowed = new[]
+        {
+            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/Jobs/AiCachePreWarmJob.cs",
+            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/Jobs/AiQuestionBatchJob.cs",
+            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/Jobs/AiBatchPollJob.cs",
+            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/Providers/ClaudeBatchProvider.cs",
+            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/DependencyInjection.cs",
+            "src/Shared/Learnexia.Shared.Contracts/Ai/IAiBatchGateway.cs",
+            "src/Shared/Learnexia.Shared.Contracts/Ai/ISafetyLayer.cs",
+            "src/Modules/Ai/Learnexia.Modules.Ai.Infrastructure/Services/AiBatchJobStore.cs",
+        };
+
+        var offenders = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
+            .Select(f => (Full: f, Rel: Path.GetRelativePath(dir.FullName, f).Replace('\\', '/')))
+            .Where(x => !x.Rel.Contains("/obj/") && !x.Rel.Contains("/bin/"))
+            .Where(x => !allowed.Contains(x.Rel))
+            .Where(x => File.ReadAllText(x.Full).Contains("IAiBatchGateway", StringComparison.Ordinal))
+            .Select(x => x.Rel)
+            .ToList();
+
+        offenders.Should().BeEmpty("only the batch jobs, the provider, its DI registration and the contract may mention the unscreened gateway");
+    }
+
     private static bool TypeReferencesIAiGateway(Type type, Type iaigType)
     {
         // Check fields.

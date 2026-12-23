@@ -144,6 +144,21 @@ public sealed class StubSafetyLayer : ISafetyLayer
             Results: Array.Empty<CheckResult>(),
             Confidence: 0.95m));
     }
+
+    public Task<SafeAiResult> ScreenAsync(
+        string content,
+        TutorLanguage language,
+        AiTaskKind task,
+        IReadOnlyList<CurriculumContextChunk>? groundingChunks,
+        CancellationToken ct = default)
+    {
+        if (Behavior == Mode.ThrowOnCall)
+            throw new InvalidOperationException("Simulated provider failure");
+
+        return Task.FromResult(Behavior == Mode.Blocked
+            ? new SafeAiResult(false, "blocked", SafetyVerdict.Blocked, Array.Empty<CheckResult>())
+            : new SafeAiResult(true, content, SafetyVerdict.Allowed, Array.Empty<CheckResult>(), 0.95m));
+    }
 }
 
 /// <summary>

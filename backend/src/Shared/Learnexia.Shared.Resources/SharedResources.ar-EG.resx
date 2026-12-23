@@ -2867,4 +2867,34 @@
   <data name="IngestionReviewItemTreeWriteFailed" xml:space="preserve">
     <value>حمولة عنصر المراجعة تفتقر إلى الحقول المطلوبة (title أو skill_key) ولا يمكن ترقيتها إلى شجرة التعلم. يرجى إعادة استيعاب المستند لإعادة توليد الحمولة.</value>
   </data>
+  <data name="AiBatchDisabled" xml:space="preserve">
+    <value>توليد المحتوى بالدفعات بالذكاء الاصطناعي معطّل. فعّله من الإعدادات قبل بدء أي تشغيل.</value>
+  </data>
+  <data name="AiBatchPreWarmEnqueued" xml:space="preserve">
+    <value>تمت إضافة تشغيل التسخين المسبق لذاكرة الذكاء الاصطناعي إلى قائمة الانتظار.</value>
+  </data>
+  <data name="AiBatchQuestionGenEnqueued" xml:space="preserve">
+    <value>تمت إضافة تشغيل توليد الأسئلة بالذكاء الاصطناعي إلى قائمة الانتظار.</value>
+  </data>
+  <data name="AiBatchJobsRetrievedSuccessfully" xml:space="preserve">
+    <value>تم استرجاع مهام دفعات الذكاء الاصطناعي بنجاح.</value>
+  </data>
+  <data name="AiBatchJobNotFound" xml:space="preserve">
+    <value>لم يتم العثور على مهمة دفعة الذكاء الاصطناعي.</value>
+  </data>
+  <data name="AiBatchInvalidSubjectCode" xml:space="preserve">
+    <value>يجب أن يكون رمز المادة بين 0 و3.</value>
+  </data>
+  <data name="AiBatchInvalidGradeId" xml:space="preserve">
+    <value>يجب أن يكون معرّف الصف رقماً موجباً.</value>
+  </data>
+  <data name="AiBatchInvalidLanguage" xml:space="preserve">
+    <value>يجب أن تكون اللغة العربية أو الإنجليزية.</value>
+  </data>
+  <data name="AiBatchInvalidQuestionsPerSkill" xml:space="preserve">
+    <value>يجب أن يكون عدد الأسئلة لكل مهارة بين 1 و10.</value>
+  </data>
+  <data name="AiBatchRunAlreadyInFlight" xml:space="preserve">
+    <value>هناك تشغيل من هذا النوع قيد التنفيذ بالفعل. انتظر حتى ينتهي قبل بدء تشغيل آخر.</value>
+  </data>
 </root>
