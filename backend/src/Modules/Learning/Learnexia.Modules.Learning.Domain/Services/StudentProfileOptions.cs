@@ -52,4 +52,51 @@ public sealed class StudentProfileOptions
     /// Default: 10.
     /// </summary>
     public int ColdStartDataPointThreshold { get; set; } = 10;
+
+    // ── P3-13a: behavioral depth ────────────────────────────────────────────────────────────────
+
+    /// <summary>Persistence: number of subsequent attempts in which a return to the skill counts as a come-back. Default 5 (values &lt; 1 are treated as 1).</summary>
+    public int RetryLookaheadAttempts { get; set; } = 5;
+
+    /// <summary>Persistence: minimum resolved wrong episodes before a score is produced. Default 3.</summary>
+    public int MinResolvedWrongEpisodes { get; set; } = 3;
+
+    /// <summary>Persistence: weight of the come-back rate. Default 0.6 (weights &lt;= 0 fall back to defaults; normalised to sum 1).</summary>
+    public double PersistenceRetryWeight { get; set; } = 0.6;
+
+    /// <summary>Persistence: weight of (1 - hint rate). Default 0.4.</summary>
+    public double PersistenceHintWeight { get; set; } = 0.4;
+
+    /// <summary>Persistence: scores below this are Low. Default 0.40.</summary>
+    public double PersistenceLowBand { get; set; } = 0.40;
+
+    /// <summary>Persistence: scores at or above this are High. Default 0.70.</summary>
+    public double PersistenceHighBand { get; set; } = 0.70;
+
+    /// <summary>Trajectory: number of most recent per-skill points used. Default 5.</summary>
+    public int TrajectoryWindowAttempts { get; set; } = 5;
+
+    /// <summary>Trajectory: minimum points for a skill to be included. Default 3.</summary>
+    public int MinTrajectoryPoints { get; set; } = 3;
+
+    /// <summary>Trajectory: minimum answers in an attempt for it to count as a point. Default 2.</summary>
+    public int MinAnswersPerTrajectoryPoint { get; set; } = 2;
+
+    /// <summary>Trajectory: |slope| below this is Steady. Default 0.05.</summary>
+    public double TrajectoryFlatBand { get; set; } = 0.05;
+
+    /// <summary>Trajectory: maximum skills returned (most recently practiced first). Default 20.</summary>
+    public int MaxTrajectorySkills { get; set; } = 20;
+
+    /// <summary>Time-of-day: minimum answers for a band to qualify. Default 20.</summary>
+    public int MinAnswersPerTimeBand { get; set; } = 20;
+
+    /// <summary>Time-of-day: required accuracy lead of the best band over the runner-up. Default 0.10.</summary>
+    public double TimeBandAccuracyMargin { get; set; } = 0.10;
+
+    /// <summary>
+    /// Time-of-day: IANA/Windows zone id used to map attempt start times to local hours. Default
+    /// <c>Africa/Cairo</c>; an unresolvable id falls back to UTC (resolved in StudentProfileService).
+    /// </summary>
+    public string TimeOfDayTimeZoneId { get; set; } = "Africa/Cairo";
 }

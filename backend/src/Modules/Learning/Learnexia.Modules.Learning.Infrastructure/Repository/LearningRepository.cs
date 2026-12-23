@@ -640,7 +640,7 @@ public class LearningRepository : ILearningRepository
     // ── Student Profile (P3-13) ────────────────────────────────────────────────────────────────────
 
     /// <inheritdoc/>
-    public async Task<StudentSignals> GetStudentAnswerSignalsAsync(int studentId, CancellationToken ct = default)
+    public async Task<StudentSignals> GetStudentAnswerSignalsAsync(int studentId, TimeZoneInfo timeOfDayZone, CancellationToken ct = default)
     {
         // ── Step 1: Fetch all answers for this student with the columns needed for derivation.
         // Join to QuizQuestion to get QuestionType, SkillId; join to Attempt to get timing.
@@ -657,6 +657,7 @@ public class LearningRepository : ILearningRepository
                 QuestionType   = sa.Question.QuestionType,
                 SkillId        = sa.Question.SkillId,
                 AttemptId      = sa.AttemptId,
+                AttemptStartedAt = sa.Attempt.StartedAt,
             })
             .ToListAsync(ct);
 
@@ -741,13 +742,37 @@ public class LearningRepository : ILearningRepository
                 Accuracy:     kv.Value.total == 0 ? 0.0 : (double)kv.Value.correct / kv.Value.total))
             .ToList();
 
+        // ── Step 7 (P3-13a): per-(attempt, skill) points. StartedAt is read back with Kind=Local
+        // (legacy timestamp behavior) → normalise with ToUniversalTime(). Skill-less answers skipped.
+        var skillAttemptPoints = rawAnswers
+            .Where(a => a.SkillId.HasValue)
+            .GroupBy(a => (a.AttemptId, SkillId: a.SkillId!.Value))
+            .Select(g => new SkillAttemptPoint(
+                AttemptId:    g.Key.AttemptId,
+                StartedAtUtc: g.First().AttemptStartedAt.ToUniversalTime(),
+                SkillId:      g.Key.SkillId,
+                Correct:      g.Count(a => a.IsCorrect),
+                Total:        g.Count()))
+            .ToList();
+
+        // ── Step 8 (P3-13a): answers by local hour in the configured zone (all answers).
+        var answersByLocalHour = rawAnswers
+            .GroupBy(a => TimeZoneInfo.ConvertTimeFromUtc(a.AttemptStartedAt.ToUniversalTime(), timeOfDayZone).Hour)
+            .OrderBy(g => g.Key)
+            .Select(g => new HourBucket(g.Key, g.Count(a => a.IsCorrect), g.Count()))
+            .ToList();
+
         return new StudentSignals(
             AnswersByType:          answersByType,
             SkillErrorCounts:       skillErrorCounts,
             SessionAccuracyBuckets: sessionAccuracyBuckets,
             OverallAccuracy:        overallAccuracy,
             TotalAnswers:           totalAnswers,
-            HintAnswerCountByType:  hintAnswerCountByType);
+            HintAnswerCountByType:  hintAnswerCountByType)
+        {
+            SkillAttemptPoints = skillAttemptPoints,
+            AnswersByLocalHour = answersByLocalHour,
+        };
     }
 
     /// <inheritdoc/>
@@ -792,6 +817,9 @@ public class LearningRepository : ILearningRepository
             existing.RecurringErrorClusters    = profile.RecurringErrorClusters;
             existing.AttentionSpanMinutes      = profile.AttentionSpanMinutes;
             existing.FatigueSignal             = profile.FatigueSignal;
+            existing.PersistenceSignal         = profile.PersistenceSignal;
+            existing.MasteryTrajectory         = profile.MasteryTrajectory;
+            existing.TimeOfDaySignal           = profile.TimeOfDaySignal;
             existing.PreferredExplanationStyle = profile.PreferredExplanationStyle;
             existing.DataPointCount            = profile.DataPointCount;
             existing.LastRecomputedAt          = profile.LastRecomputedAt;
