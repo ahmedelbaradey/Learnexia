@@ -15,6 +15,12 @@ Three new deterministic dimensions on `DerivedProfile` (`Persistence?`, `Mastery
 - **Devops:** confirm `/usr/share/zoneinfo/Africa/Cairo` exists in the `aspnet:10.0` runtime image, otherwise time-of-day silently falls back to UTC.
 - Depth-column reads are strict: string-only enums, required ctor params, and range/shape validation; invalid jsonb reads as null/empty.
 - Follow-ups: abandon-after-wrong as a persistence component; difficulty-adjusted trajectory; per-child timezone (needs an Identity/Billing seam).
+## Backend status audit — 2026-12-22 (`docs/p3-gamification-stale-status`)
+
+Swept every backend story/task against code + merge history. **Result: every scheduled backend story is built and merged** (P1–P10 + BL-01..05), **with one exception: P3-06 Part A (offline grounded question generation, `GenerateGroundedQuestionsCommand` + `IChunkRetrievalContract`, P3-06-BE-1..9) was never built**, although `P3-06-BE.md` says BUILT + MERGED. Only Part B (SimilarExample) shipped. Found by the P3-15 analyzer on 2026-12-23 and confirmed by grep. Apart from that, the only backend stories not built are the two the lead **deliberately parked as BACKLOG**: **P3-13a** (behavioral profile depth: grit/time-of-day; still needs decomposition) and **P3-15** (AI Batch API + offline pre-generation; candidate tasks already listed). Neither is MVP-blocking, and neither gets built until the lead schedules it.
+- **Fixed in this PR:** the P4-06/07/09/10/11 task-file headers + `tasks/README.md` Phase-3 rows still said not-started/in-progress, but they shipped as PRs #78–#82. BE cells corrected; FE cells untouched (FE lead's lane; `tasks/PROGRESS.md` shows P4-06/07/08/11 FE ✅).
+- **Known gotcha:** per-row `| 🔲 |` markers inside task files were never flipped for most built stories (BL, P3, P9, P10, P4). **Trust the file header + `tasks/PROGRESS.md`, not the row markers.** One exception: the `P3-01-BE` rows BE-13/14/15 really are unbuilt (BE-13 → P3-15; BE-14/15 superseded by P10).
+- **Path to go-live is unchanged and not code:** EC-11 restore CI (GitHub Actions billing; user action), the AI + curriculum devops flips (runbooks in `docs/dev/`), and the business-gated live Paymob adapter (stub wired in #242).
 
 ## BL-03 knowledge graph — FINAL Curriculum-pipeline story — 2026-06-24 (`feat/BL-03-knowledge-graph`)
 
